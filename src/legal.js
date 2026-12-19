@@ -11,8 +11,8 @@ export function LegalLinks({ style, align = 'center' }) {
   const link = { color: C.sub, fontSize: 12, fontWeight: '500', textDecorationLine: 'underline' };
   return (
     <View style={[{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: align === 'center' ? 'center' : 'flex-start', gap: 14 }, style]}>
-      <Text href="/mentions-legales.html" style={link}>{t('Mentions légales')}</Text>
-      <Text href="/confidentialite.html" style={link}>{t('Politique de confidentialité')}</Text>
+      <Text href="mentions-legales.html" style={link}>{t('Mentions légales')}</Text>
+      <Text href="confidentialite.html" style={link}>{t('Politique de confidentialité')}</Text>
     </View>
   );
 }

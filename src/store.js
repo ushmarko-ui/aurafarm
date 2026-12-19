@@ -176,7 +176,7 @@ function useOnlineStore() {
   // Téléphone : Google s'ouvre dans le navigateur de l'appli, puis revient sur aurafarm://auth-callback.
   const signInWithGoogle = async () => {
     if (Platform.OS === 'web') {
-      const { error: e } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+      const { error: e } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + window.location.pathname } });
       if (e) throw new Error(frError(e));
       return;
     }
