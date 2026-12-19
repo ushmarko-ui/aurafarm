@@ -1,0 +1,309 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ONLINE, supabase, uploadPhoto } from './supabase';
+import { Platform } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
+import { t } from './i18n';
+import { catById, computeAura, likeWeight } from './data';
+
+// Toute l'appli lit ses données ici : useStore(). Elles viennent de Supabase.
+// Sans configuration (.env.local), App.js affiche un écran d'erreur au lieu de l'appli.
+export { ONLINE };
+export const StoreContext = createContext(null);
+export const useStore = () => useContext(StoreContext);
+export const useBackend = useOnlineStore;
+
+// Dans les écrans, ton propre id est toujours 'me'.
+export const ME_ID = 'me';
+
+// relation avec quelqu'un : 'friend', 'incoming' (il t'a demandé), 'outgoing' (tu as demandé) ou 'none'
+function relationOf(id, friendIds, incoming, outgoing) {
+  if (friendIds.includes(id)) return 'friend';
+  if (incoming.some((p) => p.id === id)) return 'incoming';
+  if (outgoing.some((p) => p.id === id)) return 'outgoing';
+  return 'none';
+}
+
+// traduit les erreurs de Supabase en phrases claires
+export const frError = (e) => t(rawError(e));
+function rawError(e) {
+  const m = (e && (e.message || String(e))) || '';
+  if (/invalid login credentials/i.test(m)) return 'Email ou mot de passe incorrect.';
+  if (/email not confirmed/i.test(m)) return "Ton email n'est pas encore confirmé. Ouvre le lien reçu par email, puis reconnecte-toi.";
+  if (/already registered|already been registered/i.test(m)) return 'Un compte existe déjà avec cet email. Connecte-toi.';
+  if (/password|weak/i.test(m) && /(at least|short|characters|contain|weak)/i.test(m)) return 'Mot de passe trop faible : 12 caractères minimum, avec des lettres, au moins un chiffre et un symbole.';
+  if (/rate limit|too many/i.test(m)) return "Trop de tentatives d'affilée. Réessaie dans quelques minutes.";
+  if (/invalid.*email|email.*invalid/i.test(m)) return "Cette adresse email n'est pas valide.";
+  if (/network|fetch/i.test(m)) return 'Pas de connexion au serveur. Vérifie ton internet.';
+  if (/database error saving new user/i.test(m)) return 'Ce pseudo vient d’être pris. Choisis-en un autre.';
+  return m || 'Une erreur est survenue.';
+}
+
+// suggestions d'amis : les Aura Farmers Ultimes d'abord, puis les plus grosses auras
+function suggest(world, friendIds, incoming, outgoing) {
+  const taken = new Set([ME_ID, ...friendIds, ...incoming.map((p) => p.id), ...outgoing.map((p) => p.id)]);
+  return world.filter((p) => !taken.has(p.id))
+    .sort((a, b) => (b.ultimate ? 1 : 0) - (a.ultimate ? 1 : 0) || b.aura - a.aura)
+    .slice(0, 8);
+}
+
+export const USERNAME_RE = /^[a-z0-9._]{3,20}$/;
+
+// Règle des mots de passe à l'inscription (à régler pareil dans Supabase, voir README) :
+// 12 caractères minimum, avec des lettres, au moins un chiffre et au moins un symbole.
+export const PASSWORD_RULES = [
+  { id: 'length', label: '12 caractères minimum', ok: (p) => p.length >= 12 },
+  { id: 'letter', label: 'Des lettres', ok: (p) => /\p{L}/u.test(p) },
+  { id: 'digit', label: 'Au moins un chiffre', ok: (p) => /\d/.test(p) },
+  { id: 'symbol', label: 'Au moins un symbole (! ? . @ # …)', ok: (p) => /[^\p{L}\d\s]/u.test(p) },
+];
+export const passwordOk = (p) => PASSWORD_RULES.every((r) => r.ok(p));
+
+// ════════════════════════ EN LIGNE (Supabase) ════════════════════════
+function useOnlineStore() {
+  const [status, setStatus] = useState('loading'); // loading | signedOut | ready
+  const [uid, setUid] = useState(null);
+  const [data, setData] = useState({ profiles: [], posts: [], likes: [], friendships: [] });
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+  const uidRef = useRef(null);
+
+  const load = useCallback(async () => {
+    const [pr, po, li, fr] = await Promise.all([
+      supabase.from('profiles').select('id, username, name, avatar_url, is_ultimate, is_admin'),
+      supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(1000),
+      supabase.from('likes').select('post_id, user_id'),
+      supabase.from('friendships').select('requester, addressee, status'),
+    ]);
+    const err = pr.error || po.error || li.error || fr.error;
+    if (err) throw err;
+    setData({ profiles: pr.data, posts: po.data, likes: li.data, friendships: fr.data });
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (!uidRef.current) return;
+    setRefreshing(true);
+    try { await load(); setError(null); } catch (e) { setError(frError(e)); } finally { setRefreshing(false); }
+  }, [load]);
+
+  // session : au démarrage, puis à chaque connexion / déconnexion
+  useEffect(() => {
+    let alive = true;
+    const onSession = async (session) => {
+      const id = session?.user?.id || null;
+      if (id === uidRef.current && id) return; // simple rafraîchissement du jeton
+      uidRef.current = id;
+      setUid(id);
+      if (!id) { setStatus('signedOut'); setData({ profiles: [], posts: [], likes: [], friendships: [] }); return; }
+      setStatus('loading');
+      try { await load(); setError(null); } catch (e) { setError(frError(e)); }
+      if (alive) setStatus('ready');
+    };
+    supabase.auth.getSession().then(({ data: d }) => onSession(d.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      // pas d'appel à Supabase directement dans ce callback (recommandation de supabase-js)
+      setTimeout(() => onSession(session), 0);
+    });
+    return () => { alive = false; sub.subscription.unsubscribe(); };
+  }, [load]);
+
+  // ─── tout ce qui se calcule à partir des données brutes ───
+  const derived = useMemo(() => {
+    const mapId = (id) => (id === uid ? ME_ID : id);
+    // poids d'un like : basé sur l'aura « de base » du likeur (sans les likes, pour ne pas tourner en rond)
+    const baseAura = {};
+    for (const p of data.posts) baseAura[p.user_id] = (baseAura[p.user_id] || 0) + (catById(p.cat)?.base || 0);
+    const byPost = {};
+    for (const l of data.likes) (byPost[l.post_id] = byPost[l.post_id] || []).push(l.user_id);
+
+    const posts = data.posts.map((p) => {
+      const likers = byPost[p.id] || [];
+      const likes = likers.length;
+      return {
+        id: p.id, user: mapId(p.user_id), cat: p.cat, title: p.title, caption: p.caption, place: p.place,
+        coords: p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null,
+        photo: p.photo_url, mine: p.user_id === uid, date: new Date(p.created_at).getTime(),
+        likes, weightedLikes: likers.reduce((s, u) => s + likeWeight(baseAura[u] || 0), 0),
+        views: Math.max(10, likes), // pas de compteur de vues : 10 likes de poids plein = bonus maximal
+        liked: likers.includes(uid),
+      };
+    });
+
+    const auraOf = {};
+    for (const p of posts) auraOf[p.user] = (auraOf[p.user] || 0) + computeAura(p).total;
+
+    const people = {};
+    for (const pr of data.profiles) {
+      const id = mapId(pr.id);
+      people[id] = { id, name: pr.name, username: pr.username, handle: '@' + pr.username, photo: pr.avatar_url, ultimate: !!pr.is_ultimate, admin: !!pr.is_admin, aura: auraOf[id] || 0 };
+    }
+    const me = people[ME_ID] || { id: ME_ID, name: 'Toi', handle: '', photo: null, aura: auraOf[ME_ID] || 0 };
+
+    const friendIds = [];
+    const incoming = [];
+    const outgoing = [];
+    for (const f of data.friendships) {
+      const other = mapId(f.requester === uid ? f.addressee : f.requester);
+      if (!people[other]) continue;
+      if (f.status === 'accepted') friendIds.push(other);
+      else if (f.addressee === uid) incoming.push(people[other]);
+      else outgoing.push(people[other]);
+    }
+    const world = Object.values(people);
+    return { posts, people, me, friendIds, incoming, outgoing, world, suggestions: suggest(world, friendIds, incoming, outgoing) };
+  }, [data, uid]);
+
+  // ─── actions ───
+  const signIn = async (email, password) => {
+    const { error: e } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (e) throw new Error(frError(e));
+  };
+
+  const signUp = async ({ email, password, username, name }) => {
+    const u = username.trim().toLowerCase();
+    if (!USERNAME_RE.test(u)) throw new Error(t('Pseudo : 3 à 20 caractères, lettres minuscules, chiffres, point ou tiret bas.'));
+    const { data: free, error: e1 } = await supabase.rpc('username_available', { u });
+    if (e1) throw new Error(frError(e1));
+    if (!free) throw new Error(t('Ce pseudo est déjà pris. Choisis-en un autre.'));
+    if (!passwordOk(password)) throw new Error(t('Mot de passe trop faible : 12 caractères minimum, avec des lettres, au moins un chiffre et un symbole.'));
+    const { data: d, error: e2 } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { username: u, name: name.trim() || u } } });
+    if (e2) throw new Error(frError(e2));
+    return { needsConfirm: !d.session };
+  };
+
+  // Connexion avec Google (crée le compte au premier passage).
+  // Site : la page part chez Google et revient connectée.
+  // Téléphone : Google s'ouvre dans le navigateur de l'appli, puis revient sur aurafarm://auth-callback.
+  const signInWithGoogle = async () => {
+    if (Platform.OS === 'web') {
+      const { error: e } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+      if (e) throw new Error(frError(e));
+      return;
+    }
+    const redirectTo = Linking.createURL('auth-callback');
+    const { data: d, error: e } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true } });
+    if (e) throw new Error(frError(e));
+    const res = await WebBrowser.openAuthSessionAsync(d.url, redirectTo);
+    if (res.type !== 'success') return; // fenêtre fermée : on ne fait rien
+    // les jetons reviennent après # (ou ?code= selon la configuration)
+    const params = {};
+    for (const part of [res.url.split('#')[1], res.url.split('?')[1]?.split('#')[0]]) {
+      if (part) for (const kv of part.split('&')) {
+        const [k, v = ''] = kv.split('=');
+        if (k) params[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+      }
+    }
+    if (params.error) throw new Error(params.error_description || params.error);
+    if (params.code) {
+      const { error: e2 } = await supabase.auth.exchangeCodeForSession(params.code);
+      if (e2) throw new Error(frError(e2));
+    } else if (params.access_token && params.refresh_token) {
+      const { error: e2 } = await supabase.auth.setSession({ access_token: params.access_token, refresh_token: params.refresh_token });
+      if (e2) throw new Error(frError(e2));
+    } else throw new Error(t('La connexion avec Google n’a pas abouti. Réessaie.'));
+  };
+
+  const resendConfirm = async (email) => {
+    const { error: e } = await supabase.auth.resend({ type: 'signup', email: email.trim() });
+    if (e) throw new Error(frError(e));
+  };
+
+  const signOut = () => supabase.auth.signOut();
+
+  const publish = async ({ cat, title, photo, place, coords, caption }) => {
+    const photo_url = await uploadPhoto(uid, photo, 'exploit');
+    const { error: e } = await supabase.from('posts').insert({ cat, title, caption, place, lat: coords?.lat ?? null, lng: coords?.lng ?? null, photo_url });
+    if (e) throw new Error(frError(e));
+    await load();
+  };
+
+  // supprimer un post : le sien, ou n'importe lequel pour un admin (modération).
+  // La photo est effacée du stockage avec.
+  const deletePost = async (postId) => {
+    const post = data.posts.find((p) => p.id === postId);
+    if (!post) return;
+    const marker = '/object/public/photos/';
+    const i = post.photo_url ? post.photo_url.indexOf(marker) : -1;
+    if (i >= 0) await supabase.storage.from('photos').remove([decodeURIComponent(post.photo_url.slice(i + marker.length))]);
+    const { error: e } = await supabase.from('posts').delete().eq('id', postId);
+    if (e) throw new Error(frError(e));
+    setData((d) => ({ ...d, posts: d.posts.filter((p) => p.id !== postId), likes: d.likes.filter((l) => l.post_id !== postId) }));
+  };
+
+  // like optimiste : le cœur change tout de suite, la base suit
+  const like = async (postId) => {
+    const liked = data.likes.some((l) => l.post_id === postId && l.user_id === uid);
+    setData((d) => ({ ...d, likes: liked ? d.likes.filter((l) => !(l.post_id === postId && l.user_id === uid)) : [...d.likes, { post_id: postId, user_id: uid }] }));
+    const { error: e } = liked
+      ? await supabase.from('likes').delete().eq('post_id', postId).eq('user_id', uid)
+      : await supabase.from('likes').insert({ post_id: postId });
+    if (e) { setError(frError(e)); load().catch(() => {}); }
+  };
+
+  const setPhoto = async (uri) => {
+    const avatar_url = uri ? await uploadPhoto(uid, uri, 'avatar') : null;
+    const { error: e } = await supabase.from('profiles').update({ avatar_url }).eq('id', uid);
+    if (e) throw new Error(frError(e));
+    setData((d) => ({ ...d, profiles: d.profiles.map((p) => (p.id === uid ? { ...p, avatar_url } : p)) }));
+  };
+
+  const search = async (q) => {
+    // seulement lettres, chiffres, espaces, point, tiret bas : sinon la recherche casserait le filtre
+    const clean = q.trim().replace(/^@/, '').replace(/[^\p{L}\p{N} ._]/gu, '').slice(0, 30);
+    if (clean.length < 2) return [];
+    const { data: rows, error: e } = await supabase.from('profiles').select('id').or(`username.ilike.%${clean}%,name.ilike.%${clean}%`).neq('id', uid).limit(20);
+    if (e) throw new Error(frError(e));
+    return rows.map((r) => derived.people[r.id]).filter(Boolean)
+      .map((p) => ({ ...p, relation: relationOf(p.id, derived.friendIds, derived.incoming, derived.outgoing) }));
+  };
+
+  const requestFriend = async (id) => {
+    const { error: e } = await supabase.from('friendships').insert({ addressee: id });
+    if (e) throw new Error(/duplicate|unique/i.test(e.message) ? t('Une demande existe déjà entre vous deux.') : frError(e));
+    await load();
+  };
+  const acceptFriend = async (id) => {
+    const { error: e } = await supabase.from('friendships').update({ status: 'accepted' }).eq('requester', id).eq('addressee', uid);
+    if (e) throw new Error(frError(e));
+    await load();
+  };
+  // refuser, annuler une demande ou retirer un ami : la relation est supprimée
+  const removeFriend = async (id) => {
+    const { error: e } = await supabase.from('friendships').delete().or(`and(requester.eq.${uid},addressee.eq.${id}),and(requester.eq.${id},addressee.eq.${uid})`);
+    if (e) throw new Error(frError(e));
+    await load();
+  };
+
+  // QR code : un code secret valable 10 minutes
+  const newFriendCode = async () => {
+    const { data: code, error: e } = await supabase.rpc('new_friend_code');
+    if (e) throw new Error(frError(e));
+    return code;
+  };
+  // renvoie le nouvel ami
+  const redeemFriendCode = async (code) => {
+    const { data: owner, error: e } = await supabase.rpc('redeem_friend_code', { c: code });
+    if (e) {
+      if (/expir/i.test(e.message)) throw new Error('QR_EXPIRED');
+      if (/propre/i.test(e.message)) throw new Error('QR_SELF');
+      throw new Error(frError(e));
+    }
+    await load();
+    const { data: pr } = await supabase.from('profiles').select('name').eq('id', owner).single();
+    return { id: owner, name: pr?.name || '' };
+  };
+  const addByUsername = async (username) => {
+    const u = username.trim().replace(/^@/, '').toLowerCase();
+    const { data: pr, error: e } = await supabase.from('profiles').select('id, name').eq('username', u).maybeSingle();
+    if (e) throw new Error(frError(e));
+    if (!pr) throw new Error('USER_NOT_FOUND');
+    if (pr.id === uid) throw new Error('QR_SELF');
+    await requestFriend(pr.id);
+    return pr;
+  };
+  return {
+    status, error, refreshing, ...derived, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
+    refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
+    newFriendCode, redeemFriendCode, addByUsername,
+  };
+}

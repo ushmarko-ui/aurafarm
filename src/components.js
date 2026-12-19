@@ -1,0 +1,480 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Pressable, Animated, StyleSheet, Image, ActivityIndicator, Platform } from 'react-native';
+import { useLoop } from './motion';
+import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
+import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { themedStyles, FONT } from './theme';
+import { catById, computeAura, titleFor, auraIntensity, exploitIntensity, timeAgo } from './data';
+import { useStore } from './store';
+import { t, num } from './i18n';
+const useThemed = themedStyles((t) => makeStyles(t));
+
+// ─── Verre ──────────────────────────────────────────────────────────────
+// iOS 26+ : le vrai Liquid Glass d'Apple. Ailleurs : flou + reflet, pour s'en approcher.
+const NATIVE_GLASS = (() => {
+  if (Platform.OS !== 'ios') return false;
+  try { return isGlassEffectAPIAvailable() && isLiquidGlassAvailable(); } catch { return false; }
+})();
+const CAN_BLUR = Platform.OS !== 'android'; // sans BlurTargetView, Android affiche juste un voile
+
+export function Glass({ style, radius = 22, tint, solid, blur = true, interactive = false, children, ...rest }) {
+  const { auraAlpha, glass } = useThemed();
+  if (NATIVE_GLASS) {
+    return (
+      <GlassView glassEffectStyle="regular" colorScheme="dark" tintColor={tint || (glass ? auraAlpha(glass) : undefined)} isInteractive={interactive} style={[{ borderRadius: radius, overflow: 'hidden' }, style]} {...rest}>
+        {children}
+      </GlassView>
+    );
+  }
+  // `solid` : couleur de repli opaque, pour que les boutons teintés restent lisibles sans vrai verre
+  // chaque thème payant teinte le verre de sa couleur
+  const fill = solid || tint || (glass ? auraAlpha(CAN_BLUR ? glass : glass + 0.25) : CAN_BLUR ? 'rgba(255,255,255,0.08)' : 'rgba(44,52,88,0.62)');
+  return (
+    <View style={[{ borderRadius: radius, overflow: 'hidden', backgroundColor: fill, borderWidth: 1, borderColor: glass ? auraAlpha(0.32) : 'rgba(255,255,255,0.2)', borderBottomColor: 'rgba(255,255,255,0.08)' }, style]} {...rest}>
+      {CAN_BLUR && blur && !solid && <BlurView intensity={55} tint="default" style={StyleSheet.absoluteFill} />}
+      <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.03)', 'rgba(255,255,255,0)']} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.3, y: 1 }} style={StyleSheet.absoluteFill} />
+      {children}
+    </View>
+  );
+}
+
+// ─── Le halo : la lumière autour des gens et des exploits ────────────────
+// Son animation dépend de l'aura équipée (voir fx dans theme.js).
+export function Halo({ size, intensity = 0, breathe = false, children }) {
+  const { auraAlpha, aura2Alpha, fx } = useThemed();
+  const on = intensity > 0;
+  const moving = on && (breathe || fx === 'pulse');
+  const beat = useLoop(fx === 'pulse' ? 1800 : 2400, { enabled: moving });
+  const flicker = useLoop(1500, { enabled: on && fx === 'flicker', linear: true });
+  const shift = useLoop(3200, { enabled: on && fx === 'shift' });
+
+  const rings = on ? Math.max(1, Math.round(intensity * 4)) : 0;
+  const reach = size * (0.15 + intensity * 0.9);
+  const alpha = 0.05 + 0.07 * intensity;
+  const ringViews = (colorFn) => Array.from({ length: rings }).map((_, i) => {
+    const d = size + (reach * 2 * (rings - i)) / rings;
+    return <View key={i} style={{ position: 'absolute', width: d, height: d, borderRadius: d / 2, backgroundColor: colorFn(alpha) }} />;
+  });
+
+  const layer = [StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }];
+  const ringsStyle = {
+    transform: [{ scale: beat.interpolate({ inputRange: [0, 1], outputRange: [1, fx === 'pulse' ? 1.14 : 1.08] }) }],
+    opacity: fx === 'flicker'
+      ? flicker.interpolate({ inputRange: [0, 0.15, 0.3, 0.42, 0.6, 0.75, 0.9, 1], outputRange: [1, 0.72, 0.95, 0.65, 1, 0.8, 0.92, 1] })
+      : fx === 'pulse' ? beat.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) : 1,
+  };
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View pointerEvents="none" style={[layer, ringsStyle]}>{ringViews(auraAlpha)}</Animated.View>
+      {on && fx === 'shift' && (
+        <Animated.View pointerEvents="none" style={[layer, { opacity: shift }]}>{ringViews(aura2Alpha)}</Animated.View>
+      )}
+      {on && fx === 'orbit' && <OrbitFx size={size} radius={size / 2 + reach * 0.55} />}
+      {on && fx === 'sparkle' && <SparkleFx size={size} radius={size / 2 + reach * 0.5} />}
+      {children}
+    </View>
+  );
+}
+
+// trois éclats qui tournent autour du halo
+function OrbitFx({ size, radius }) {
+  const { C } = useThemed();
+  const spin = useLoop(5200, { linear: true });
+  const dot = Math.max(3, size * 0.09);
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]}>
+      {[0, 1, 2].map((i) => {
+        const a = (i / 3) * Math.PI * 2;
+        const d = dot * (i === 0 ? 1.3 : 0.85);
+        return <View key={i} style={{ position: 'absolute', width: d, height: d, borderRadius: d / 2, backgroundColor: C.auraHot, transform: [{ translateX: Math.cos(a) * radius }, { translateY: Math.sin(a) * radius }], shadowColor: C.aura, shadowOpacity: 1, shadowRadius: 6 }} />;
+      })}
+    </Animated.View>
+  );
+}
+
+// des cristaux de lumière qui s'allument à tour de rôle autour du halo
+const SPARKS = [[-0.8, -0.6, 0], [0.85, -0.35, 600], [0.55, 0.8, 1200], [-0.65, 0.7, 1800], [0.1, -1, 900]];
+function SparkleFx({ size, radius }) {
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+      {SPARKS.map(([x, y, delay], i) => <Spark key={i} x={x * radius} y={y * radius} delay={delay} size={Math.max(8, size * 0.22)} />)}
+    </View>
+  );
+}
+function Spark({ x, y, delay, size }) {
+  const { C } = useThemed();
+  const v = useLoop(1100, { delay });
+  return (
+    <Animated.View style={{ position: 'absolute', opacity: v, transform: [{ translateX: x }, { translateY: y }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
+      <Icon name="star-four-points" size={size} color={C.auraHot} />
+    </Animated.View>
+  );
+}
+
+// person : { name, aura, photo, ultimate }. Avec `me`, c'est ton propre profil.
+export function Avatar({ person, name, aura = 0, size = 40, halo = true, breathe = false, me = false }) {
+  const { C, auraAlpha } = useThemed();
+  const store = useStore();
+  const p = me ? store.me : person || {};
+  const label = (p.name || name || '?').trim() || '?';
+  const lvl = person || me ? p.aura || 0 : aura;
+  const ring = p.ultimate ? ULTIMATE_GOLD : auraIntensity(lvl) > 0.3 ? auraAlpha(0.7) : 'rgba(255,255,255,0.28)';
+  const disc = p.photo ? (
+    <Image source={{ uri: p.photo }} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: p.ultimate ? 2 : 1.5, borderColor: p.ultimate ? ULTIMATE_GOLD : auraAlpha(0.8) }} />
+  ) : (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: p.ultimate ? 2 : 1, borderColor: ring, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: C.text, fontWeight: '700', fontSize: size * 0.4 }}>{label[0].toUpperCase()}</Text>
+    </View>
+  );
+  const withBadge = p.ultimate ? <View>{disc}<UltimateBadge size={size} /></View> : disc;
+  if (!halo) return withBadge;
+  return <Halo size={size} intensity={auraIntensity(lvl)} breathe={breathe}>{withBadge}</Halo>;
+}
+
+// la couronne des Aura Farmers Ultimes, en bas à droite de la photo
+export const ULTIMATE_GOLD = '#FFD66B';
+export function UltimateBadge({ size }) {
+  const d = Math.max(16, Math.round(size * 0.38));
+  return (
+    <View accessibilityLabel={t('Aura Farmer Ultime')} style={{ position: 'absolute', right: -d * 0.12, bottom: -d * 0.12, width: d, height: d, borderRadius: d / 2, overflow: 'hidden', borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.55)', shadowColor: ULTIMATE_GOLD, shadowOpacity: 0.9, shadowRadius: 6 }}>
+      <LinearGradient colors={['#FFF1B8', ULTIMATE_GOLD, '#E0A23A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name="crown" size={d * 0.62} color="#3A2600" />
+      </LinearGradient>
+    </View>
+  );
+}
+
+// bouton principal : du verre teinté par l'aura
+function Shimmer() {
+  const v = useLoop(3200, { linear: true });
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ translateX: v.interpolate({ inputRange: [0, 0.45, 1], outputRange: [-220, 420, 420] }) }, { skewX: '-20deg' }] }]}>
+      <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ width: 90, height: '100%' }} />
+    </Animated.View>
+  );
+}
+
+// petit enfoncement élastique quand on appuie
+export function usePressScale(to = 0.96) {
+  const v = useRef(new Animated.Value(1)).current;
+  const spring = (toValue) => Animated.spring(v, { toValue, friction: 5, tension: 260, useNativeDriver: true }).start();
+  return { style: { transform: [{ scale: v }] }, onPressIn: () => spring(to), onPressOut: () => spring(1) };
+}
+
+export function GlassButton({ label, onPress, disabled, ghost = false, loading = false, style }) {
+  const { C, price } = useThemed();
+  const press = usePressScale();
+  return (
+    <Pressable onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} disabled={disabled || !onPress} style={[{ opacity: disabled ? 0.4 : 1 }, style]} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}>
+     <Animated.View style={press.style}>
+      <Glass radius={22} blur={false} interactive={!disabled} tint={ghost ? undefined : C.aura} solid={ghost ? undefined : C.aura} style={{ paddingVertical: 17, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row' }}>
+        {!ghost && !disabled && price > 0 && <Shimmer />}
+        {loading && <ActivityIndicator color={ghost ? C.text : C.bg} style={{ marginRight: 10 }} />}
+        <Text style={{ color: ghost ? C.text : C.bg, fontFamily: FONT.display, fontSize: 15 }}>{label}</Text>
+      </Glass>
+     </Animated.View>
+    </Pressable>
+  );
+}
+
+export function AuraChip({ value, big = false }) {
+  const { C, auraAlpha, st: s } = useThemed();
+  return (
+    <Glass radius={999} blur={false} tint={auraAlpha(0.14)} style={[s.chip, big && { paddingHorizontal: 14, paddingVertical: 8 }]}>
+      <Icon name="star-four-points" size={big ? 15 : 12} color={C.aura} />
+      <Text style={[s.chipText, big && { fontSize: 16 }]}>{value}</Text>
+    </Glass>
+  );
+}
+
+export function ScreenTitle({ children, size = 30 }) {
+  const { C } = useThemed();
+  return <Text style={{ color: C.text, fontSize: size * 0.86, fontFamily: FONT.display, letterSpacing: -0.4 }}>{children}</Text>;
+}
+
+function CatTag({ cat }) {
+  const { C } = useThemed();
+  return (
+    <View style={{ position: 'absolute', top: 12, left: 12, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.38)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' }}>
+      <Icon name={cat.icon} size={14} color={cat.base > 0 ? C.aura : C.dim} />
+      <Text style={{ color: C.text, fontSize: 12, fontWeight: '600' }}>{t(cat.label)}</Text>
+      <Text style={{ color: cat.base > 0 ? C.aura : C.dim, fontSize: 12, fontWeight: '700' }}>{t('{n} pts', { n: cat.base })}</Text>
+    </View>
+  );
+}
+
+function PostArt({ post }) {
+  const { C, st: s } = useThemed();
+  const cat = catById(post.cat);
+  if (post.photo) {
+    return (
+      <View style={s.art}>
+        <Image source={{ uri: post.photo }} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['transparent', 'rgba(0,0,0,0.8)']} style={StyleSheet.absoluteFill} />
+        <CatTag cat={cat} />
+        <ArtLabel cat={cat} title={post.title} place={post.place} />
+      </View>
+    );
+  }
+  const lit = cat.base > 0;
+  return (
+    <View style={s.art}>
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingBottom: 40 }]}>
+        <Halo size={84} intensity={exploitIntensity(cat.base)}>
+          <Icon name={cat.icon} size={54} color={lit ? C.auraHot : C.dim} />
+        </Halo>
+      </View>
+      <CatTag cat={cat} />
+      <ArtLabel cat={cat} title={post.title} place={post.place} />
+    </View>
+  );
+}
+
+function ArtLabel({ cat, title, place }) {
+  const { C } = useThemed();
+  return (
+    <View style={{ position: 'absolute', left: 16, bottom: 14, right: 16 }}>
+      <Text style={{ color: C.text, fontSize: 18, fontFamily: FONT.display, lineHeight: 24 }}>{title || t(cat.label)}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+        <Icon name="map-marker-check" size={14} color={C.sub} />
+        <Text style={{ color: C.sub, marginLeft: 4, fontWeight: '600' }}>{t('{place}, position vérifiée', { place })}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function PostCard({ post, onLike, onDelete, featured = false }) {
+  const { C, st: s } = useThemed();
+  const { people } = useStore();
+  const author = people[post.user] || { name: '?', handle: '', aura: 0 };
+  const authorAura = author.aura;
+  const a = computeAura(post);
+  const [open, setOpen] = useState(false);
+  // suppression en deux touches (Alert ne s'affiche pas sur le web)
+  const [confirmDel, setConfirmDel] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  useEffect(() => {
+    if (!confirmDel) return undefined;
+    const id = setTimeout(() => setConfirmDel(false), 4000);
+    return () => clearTimeout(id);
+  }, [confirmDel]);
+  const del = async () => {
+    if (!confirmDel) return setConfirmDel(true);
+    setDeleting(true);
+    try { await onDelete(post.id); } catch (e) { setDeleting(false); setConfirmDel(false); }
+  };
+  const pop = useRef(new Animated.Value(1)).current;
+  const float = useRef(new Animated.Value(0)).current;
+
+  const burst = useRef(new Animated.Value(0)).current;
+  const lastTap = useRef(0);
+  const onArtPress = () => {
+    const now = Date.now();
+    if (now - lastTap.current < 300) {
+      lastTap.current = 0;
+      burst.setValue(0);
+      Animated.timing(burst, { toValue: 1, duration: 900, useNativeDriver: true }).start();
+      if (!post.liked) like();
+      else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    } else lastTap.current = now;
+  };
+
+  const like = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    pop.setValue(0.6);
+    Animated.spring(pop, { toValue: 1, friction: 3, useNativeDriver: true }).start();
+    if (!post.liked) {
+      float.setValue(0);
+      Animated.timing(float, { toValue: 1, duration: 900, useNativeDriver: true }).start();
+    }
+    onLike && onLike(post.id);
+  };
+
+  return (
+    <Glass radius={28} style={[s.card, featured && { borderColor: 'rgba(255,214,107,0.55)' }]}>
+      {featured && (
+        <View style={s.featured}>
+          <Icon name="crown" size={13} color={ULTIMATE_GOLD} />
+          <Text style={{ color: ULTIMATE_GOLD, fontSize: 11, fontWeight: '800', marginLeft: 5 }}>{t('À la une')}</Text>
+        </View>
+      )}
+      <View style={s.cardHead}>
+        <Avatar person={author} size={34} />
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.name} numberOfLines={1}>{author.name} <Text style={s.handle}>{author.handle}</Text></Text>
+          <Text style={s.meta} numberOfLines={1}>{t(titleFor(authorAura).name)}, {timeAgo(post.date)}</Text>
+        </View>
+        <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityLabel={t('Aura gagnée : {n}. Voir le calcul', { n: a.total })}>
+          <AuraChip value={`+${a.total}`} />
+        </Pressable>
+        {!!onDelete && (
+          <Pressable onPress={del} disabled={deleting} hitSlop={8} style={{ marginLeft: 10, flexDirection: 'row', alignItems: 'center' }}
+            accessibilityRole="button" accessibilityLabel={t('Supprimer le post')}>
+            {deleting
+              ? <ActivityIndicator size="small" color={C.danger} />
+              : <>
+                  <Icon name="trash-can-outline" size={20} color={confirmDel ? C.danger : C.dim} />
+                  {confirmDel && <Text style={{ color: C.danger, fontWeight: '700', marginLeft: 4 }}>{t('Supprimer ?')}</Text>}
+                </>}
+          </Pressable>
+        )}
+      </View>
+
+      <Pressable onPress={onArtPress} style={{ paddingHorizontal: 8 }} accessibilityHint={t('Touche deux fois pour liker')}>
+        <PostArt post={post} />
+        <LikeBurst v={burst} />
+      </Pressable>
+
+      <View style={{ padding: 14 }}>
+        {!!post.caption && <Text style={s.caption}>{post.caption}</Text>}
+
+        <View style={s.actions}>
+          <Pressable onPress={like} style={s.likeBtn} hitSlop={10} accessibilityRole="button" accessibilityLabel={post.liked ? t('Retirer le like') : t('Liker')}>
+            <Animated.View style={{ transform: [{ scale: pop }] }}>
+              <Icon name={post.liked ? 'heart' : 'heart-outline'} size={24} color={post.liked ? C.aura : C.text} />
+            </Animated.View>
+            <Text style={s.likeCount}>{num(post.likes)}</Text>
+            <Animated.Text
+              pointerEvents="none"
+              style={[s.floatText, { opacity: float.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 0] }), transform: [{ translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -40] }) }] }]}
+            >
+              {t('✦ aura')}
+            </Animated.Text>
+          </Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Icon name="eye-outline" size={16} color={C.dim} />
+            <Text style={[s.meta, { marginLeft: 4 }]}>{num(post.views)}</Text>
+          </View>
+          <View style={{ flex: 1 }} />
+          <Pressable onPress={() => setOpen(!open)} hitSlop={8}>
+            <Text style={{ color: C.sub, fontWeight: '600' }}>{open ? t('Masquer le calcul') : t('Voir le calcul')}</Text>
+          </Pressable>
+        </View>
+
+        {open && (
+          <View style={s.breakdown}>
+            <Row k={t('Exploit')} v={t('{n} pts', { n: a.base })} />
+            <Row k={t('Taux de likes pondéré')} v={`${Math.round(a.rate * 100)} %`} />
+            <Row k={t('Multiplicateur')} v={`× ${a.mult.toFixed(2)}`} />
+            <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.15)', marginVertical: 6 }} />
+            <Row k={t('Aura gagnée')} v={`${a.total} ✦`} strong />
+            {a.base === 0 && <Text style={[s.meta, { marginTop: 6 }]}>{t("Pas d'exploit, pas d'aura, même avec 10 000 likes.")}</Text>}
+          </View>
+        )}
+      </View>
+    </Glass>
+  );
+}
+
+// le cœur qui grossit au milieu de la photo, et des éclats d'aura qui partent en étoile
+const BURST_RAYS = Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2);
+function LikeBurst({ v }) {
+  const { C } = useThemed();
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+      {BURST_RAYS.map((a, i) => (
+        <Animated.View key={i} style={{ position: 'absolute', opacity: v.interpolate({ inputRange: [0, 0.1, 0.7, 1], outputRange: [0, 1, 0.6, 0] }),
+          transform: [
+            { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, Math.cos(a) * 110] }) },
+            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, Math.sin(a) * 110] }) },
+            { scale: v.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.2, 1, 0.4] }) },
+          ] }}>
+          <Icon name="star-four-points" size={i % 2 ? 14 : 20} color={C.auraHot} />
+        </Animated.View>
+      ))}
+      <Animated.View style={{ opacity: v.interpolate({ inputRange: [0, 0.12, 0.65, 1], outputRange: [0, 1, 1, 0] }),
+        transform: [{ scale: v.interpolate({ inputRange: [0, 0.15, 0.3, 1], outputRange: [0.3, 1.25, 1, 1.05] }) }] }}>
+        <Icon name="heart" size={96} color={C.aura} style={{ textShadowColor: C.aura, textShadowRadius: 24, textShadowOffset: { width: 0, height: 0 } }} />
+      </Animated.View>
+    </View>
+  );
+}
+
+function Row({ k, v, strong }) {
+  const { C } = useThemed();
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 }}>
+      <Text style={{ color: strong ? C.text : C.sub, fontWeight: strong ? '700' : '500' }}>{k}</Text>
+      <Text style={{ color: strong ? C.aura : C.text, fontWeight: '700' }}>{v}</Text>
+    </View>
+  );
+}
+
+export const TABS = [
+  { id: 'feed', icon: 'home-variant-outline', iconOn: 'home-variant', label: 'Feed' },
+  { id: 'rank', icon: 'podium', iconOn: 'podium', label: 'Classement' },
+  { id: 'friends', icon: 'account-multiple-outline', iconOn: 'account-multiple', label: 'Amis' },
+  { id: 'badges', icon: 'shield-star-outline', iconOn: 'shield-star', label: 'Badges' },
+  { id: 'lore', icon: 'account-circle-outline', iconOn: 'account-circle', label: 'Lore' },
+];
+
+// pastille avec le nombre de demandes d'amis reçues
+export function CountDot({ n, style }) {
+  const { C } = useThemed();
+  if (!n) return null;
+  return (
+    <View style={[{ position: 'absolute', minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: C.aura, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.5)' }, style]}>
+      <Text style={{ color: C.bg, fontSize: 10, fontWeight: '800' }}>{n > 9 ? '9+' : n}</Text>
+    </View>
+  );
+}
+
+// barre d'onglets façon iOS 26 : une capsule de verre, et le bouton + en bulle séparée
+export function TabBar({ tab, setTab, bottom }) {
+  const { C, auraAlpha, price, st: s } = useThemed();
+  const { incoming } = useStore();
+  const plusPress = usePressScale(0.9);
+  return (
+    <View style={[s.tabWrap, { bottom: Math.max(bottom, 14) }]}>
+      <Glass radius={34} interactive style={s.tabBar}>
+        {TABS.map((tb) => {
+          const active = tab === tb.id;
+          return (
+            <Pressable key={tb.id} onPress={() => setTab(tb.id)} style={[s.tabItem, active && s.tabItemOn, active && price > 0 && { backgroundColor: auraAlpha(0.18) }]} accessibilityRole="tab" accessibilityState={{ selected: active }}>
+              <View>
+                <Icon name={active ? tb.iconOn : tb.icon} size={23} color={active ? C.aura : C.text} />
+                {tb.id === 'friends' && <CountDot n={incoming.length} style={{ top: -4, right: -10 }} />}
+              </View>
+              <Text numberOfLines={1} style={{ color: active ? C.aura : C.text, fontSize: 10, fontWeight: '600', marginTop: 2 }}>{t(tb.label)}</Text>
+            </Pressable>
+          );
+        })}
+      </Glass>
+      <Pressable onPress={() => setTab('post')} onPressIn={plusPress.onPressIn} onPressOut={plusPress.onPressOut} accessibilityRole="button" accessibilityLabel={t('Nouvel exploit')}>
+       <Animated.View style={plusPress.style}>
+        <Glass radius={34} interactive tint={C.aura} solid={C.aura} style={s.plus}>
+          {price > 0 && <Shimmer />}
+          <Icon name="plus" size={30} color={C.bg} />
+        </Glass>
+       </Animated.View>
+      </Pressable>
+    </View>
+  );
+}
+
+const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6 },
+  chipText: { color: C.aura, fontFamily: FONT.display, fontSize: 12 },
+  card: { marginBottom: 18 },
+  featured: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginLeft: 14, marginTop: 12, marginBottom: -4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(255,214,107,0.12)', borderWidth: 1, borderColor: 'rgba(255,214,107,0.4)' },
+  cardHead: { flexDirection: 'row', alignItems: 'center', padding: 12 },
+  name: { color: C.text, fontWeight: '700', fontSize: 15 },
+  handle: { color: C.sub, fontWeight: '500', fontSize: 13 },
+  meta: { color: C.sub, fontSize: 12, fontWeight: '500' },
+  art: { height: 250, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 22, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  caption: { color: C.text, fontSize: 15, lineHeight: 21 },
+  actions: { flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 16 },
+  likeBtn: { flexDirection: 'row', alignItems: 'center' },
+  likeCount: { color: C.text, fontWeight: '700', marginLeft: 6 },
+  floatText: { position: 'absolute', left: 0, top: -6, color: C.aura, fontWeight: '800', fontSize: 14, ...glow(10) },
+  breakdown: { marginTop: 12, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  tabWrap: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tabBar: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', padding: 5 },
+  tabItem: { flex: 1, alignItems: 'center', paddingVertical: 7, paddingHorizontal: 2, borderRadius: 28 },
+  tabItemOn: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  plus: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+});

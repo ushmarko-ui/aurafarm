@@ -1,0 +1,835 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, ScrollView, Animated, Pressable, TextInput, Image, StyleSheet, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, RefreshControl } from 'react-native';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
+import * as Haptics from 'expo-haptics';
+import { themedStyles, THEMES, ThemeContext, themeById, formatPrice, DECORS, decorById, PACK, ULTIMATE, FONT } from './theme';
+import { AuraBackdrop } from './scenes';
+import { CATEGORIES, catById, computeAura, titleFor, nextTitle, TITLES, exploitIntensity, guessCategory, formatMonth, auraIntensity } from './data';
+import { useStore, ME_ID } from './store';
+import { t, num, dayParts, LANGS, getLang } from './i18n';
+import { SouvenirMap } from './souvenirs';
+import { LegalLinks } from './legal';
+import { Avatar, AuraChip, ScreenTitle, PostCard, Halo, Glass, GlassButton, ULTIMATE_GOLD, UltimateBadge } from './components';
+const useThemed = themedStyles((t) => makeStyles(t));
+
+const PAD = 18;
+
+// ════════════════════════ FEED ════════════════════════
+// « Pour toi » : les exploits de tout le monde, les Aura Farmers Ultimes à la une.
+// « Amis » : seulement tes amis et toi.
+const FEATURED_FOR = 3 * 24 * 3600 * 1000; // un exploit reste à la une 3 jours
+
+export function FeedScreen({ top, hideBrand = false }) {
+  const { st, glow } = useThemed();
+  const { posts, people, friendIds, myAura, like, refresh, refreshing, deletePost, isAdmin } = useStore();
+  const [mode, setMode] = useState('foryou'); // foryou | friends
+  const [who, setWho] = useState(null); // filtre : les exploits d'une seule personne
+  const scrollY = useRef(new Animated.Value(0)).current;
+
+  const list = useMemo(() => {
+    if (who) return posts.filter((p) => p.user === who).map((p) => ({ post: p }));
+    if (mode === 'friends') {
+      const circle = new Set([ME_ID, ...friendIds]);
+      return posts.filter((p) => circle.has(p.user)).map((p) => ({ post: p }));
+    }
+    const now = Date.now();
+    const isFeatured = (p) => people[p.user]?.ultimate && now - p.date < FEATURED_FOR;
+    return [...posts.filter(isFeatured).map((p) => ({ post: p, featured: true })), ...posts.filter((p) => !isFeatured(p)).map((p) => ({ post: p }))];
+  }, [posts, people, friendIds, mode, who]);
+  const whoName = who === ME_ID ? t('toi') : people[who]?.name;
+
+  const header = (
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+        {hideBrand ? <ScreenTitle>{t('Feed')}</ScreenTitle> : (
+          <View>
+            <Text style={[st.wordmark, glow(16)]}>aurafarm</Text>
+            <Text style={st.sub}>{t('farm ton lore.')}</Text>
+          </View>
+        )}
+        <AuraChip value={num(myAura)} big />
+      </View>
+      <Stories who={who} setWho={setWho} />
+      <Glass radius={999} interactive style={[st.segment, { marginTop: 0, marginBottom: 16 }]}>
+        {[['foryou', t('Pour toi')], ['friends', t('Amis')]].map(([m, label]) => (
+          <Pressable key={m} onPress={() => { setMode(m); setWho(null); }} style={[st.seg, mode === m && !who && st.segOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
+            <Text style={mode === m && !who ? st.segTextOn : st.segText}>{label}</Text>
+          </Pressable>
+        ))}
+      </Glass>
+      {!!who && <Text style={[st.sub, { marginTop: -4, marginBottom: 14 }]}>{t('Les exploits de {name}. Touche encore pour tout revoir.', { name: whoName })}</Text>}
+    </View>
+  );
+
+  const empty = mode === 'friends' && !who
+    ? t('Rien de tes amis pour l’instant. Ajoute des amis dans l’onglet Amis, ou poste ton premier exploit.')
+    : t("Pas encore d'exploit ici.");
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Animated.FlatList
+        data={list}
+        keyExtractor={(x) => x.post.id}
+        contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: top + 8, paddingBottom: 130 }}
+        ListHeaderComponent={header}
+        ListEmptyComponent={<Text style={[st.sub, { textAlign: 'center', marginTop: 30, paddingHorizontal: 20 }]}>{empty}</Text>}
+        renderItem={({ item }) => <PostCard post={item.post} featured={item.featured} onLike={like} onDelete={item.post.mine || isAdmin ? deletePost : undefined} />}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+        scrollEventThrottle={16}
+        extraData={getLang()}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#fff" />}
+        showsVerticalScrollIndicator={false}
+      />
+      {/* en-tête en verre qui apparaît quand on descend dans le fil */}
+      <Animated.View pointerEvents="none" style={[st.stickyWrap, { paddingTop: top + 8,
+        opacity: scrollY.interpolate({ inputRange: [60, 110], outputRange: [0, 1], extrapolate: 'clamp' }),
+        transform: [{ translateY: scrollY.interpolate({ inputRange: [60, 110], outputRange: [-14, 0], extrapolate: 'clamp' }) }] }]}>
+        <Glass radius={999} style={st.sticky}>
+          <Text style={st.stickyBrand}>{hideBrand ? t('Feed') : 'aurafarm'}</Text>
+          <AuraChip value={num(myAura)} />
+        </Glass>
+      </Animated.View>
+    </View>
+  );
+}
+
+// toi et tes amis en haut du fil : l'anneau brille selon leur aura, toucher filtre le fil
+function Stories({ who, setWho }) {
+  const { C, auraAlpha, st } = useThemed();
+  const { me, people, friendIds } = useStore();
+  const list = [me, ...friendIds.map((id) => people[id]).filter(Boolean).sort((a, b) => b.aura - a.aura)];
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -PAD, marginBottom: 16 }} contentContainerStyle={{ paddingHorizontal: PAD, gap: 12 }}>
+      {list.map((u) => {
+        const on = who === u.id;
+        const k = auraIntensity(u.aura);
+        return (
+          <Pressable key={u.id} onPress={() => setWho(on ? null : u.id)} style={{ alignItems: 'center', width: 66 }} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={t('Exploits de {name}', { name: u.name })}>
+            <View style={[st.storyRing, { borderColor: u.ultimate ? ULTIMATE_GOLD : on ? C.auraHot : auraAlpha(0.25 + 0.75 * k), shadowColor: u.ultimate ? ULTIMATE_GOLD : C.aura, shadowOpacity: on ? 1 : k, shadowRadius: 4 + 12 * k }]}>
+              <Avatar person={u} size={52} halo={false} />
+            </View>
+            <Text numberOfLines={1} style={{ color: on ? C.aura : C.text, fontSize: 11, fontWeight: '600', marginTop: 6 }}>{u.id === ME_ID ? t('Toi') : u.name}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+// ════════════════════════ CLASSEMENT ════════════════════════
+export function RankScreen({ top }) {
+  const { C, auraAlpha, st } = useThemed();
+  const { me, people, friendIds, world } = useStore();
+  const [mode, setMode] = useState('potes');
+  const list = (mode === 'potes' ? [me, ...friendIds.map((id) => people[id]).filter(Boolean)] : world).slice().sort((a, b) => b.aura - a.aura).slice(0, 100);
+  const podium = list.slice(0, 3);
+  const rest = list.slice(3);
+  const order = [podium[1], podium[0], podium[2]];
+  const heights = [96, 128, 76];
+
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: top + 8, paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
+      <ScreenTitle>{t('Classement')}</ScreenTitle>
+      <Glass radius={999} interactive style={st.segment}>
+        {['potes', 'monde'].map((m) => (
+          <Pressable key={m} onPress={() => setMode(m)} style={[st.seg, mode === m && st.segOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
+            <Text style={mode === m ? st.segTextOn : st.segText}>{m === 'potes' ? t('Amis') : t('Monde')}</Text>
+          </Pressable>
+        ))}
+      </Glass>
+
+      {list.length < 2 && <Text style={[st.sub, { textAlign: 'center', marginTop: 30 }]}>{t('Ajoute des amis pour voir qui a le plus d’aura.')}</Text>}
+
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', marginTop: 56, gap: 10 }}>
+        {order.map((u, i) => {
+          if (!u) return <View key={i} style={{ flex: 1 }} />;
+          const first = i === 1;
+          return (
+            <View key={u.id} style={{ alignItems: 'center', flex: 1 }}>
+              <Avatar person={u} size={first ? 62 : 48} />
+              <Text style={[st.podName, u.id === ME_ID && { color: C.aura }]} numberOfLines={1}>{u.name}</Text>
+              <Text style={st.podAura}>✦ {num(u.aura)}</Text>
+              <Glass radius={20} tint={first ? auraAlpha(0.14) : undefined} style={[st.podBlock, { height: heights[i] }]}>
+                <Text style={[st.podRank, first && { color: C.aura }]}>{[2, 1, 3][i]}</Text>
+              </Glass>
+            </View>
+          );
+        })}
+      </View>
+
+      <View style={{ marginTop: 18 }}>
+        {rest.map((u, i) => (
+          <Glass key={u.id} radius={22} tint={u.id === ME_ID ? auraAlpha(0.14) : undefined} style={st.rankRow}>
+            <Text style={st.rankNum}>{i + 4}</Text>
+            <Avatar person={u} size={34} halo={false} />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={[st.rowName, u.id === ME_ID && { color: C.aura }]}>{u.name}</Text>
+              <Text style={st.rowSub}>{t(titleFor(u.aura).name)}</Text>
+            </View>
+            <Text style={st.rowAura}>✦ {num(u.aura)}</Text>
+          </Glass>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+// ════════════════════════ BADGES / BARÈME ════════════════════════
+export function BadgesScreen({ top, myPosts }) {
+  const { C, st } = useThemed();
+  const done = new Set(myPosts.map((p) => p.cat));
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: top + 8, paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
+      <ScreenTitle>{t('Badges')}</ScreenTitle>
+      <Text style={[st.sub, { marginBottom: 22 }]}>{t("{done} sur {total} exploits débloqués. Plus l'exploit est fou, plus son halo est grand.", { done: done.size, total: CATEGORIES.length })}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: '-1%' }}>
+        {CATEGORIES.map((c) => {
+          const on = done.has(c.id);
+          return (
+            <Glass key={c.id} radius={24} style={st.badge}>
+              <View style={{ height: 76, justifyContent: 'center' }}>
+                {on ? (
+                  <Halo size={52} intensity={exploitIntensity(c.base) * 0.6}>
+                    <Icon name={c.icon} size={30} color={c.base > 0 ? C.auraHot : C.dim} />
+                  </Halo>
+                ) : (
+                  <View style={st.badgeLocked}><Icon name="lock-outline" size={22} color={C.dim} /></View>
+                )}
+              </View>
+              <Text style={[st.badgeName, !on && { color: C.sub }]} numberOfLines={2}>{t(c.label)}</Text>
+              <Text style={[st.badgePts, (!on || c.base === 0) && { color: C.dim }]}>{c.base === 0 ? '0 aura 💀' : t('{n} pts', { n: c.base })}</Text>
+            </Glass>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+
+// ════════════════════════ LORE (profil) ════════════════════════
+export function LoreScreen({ top, onOpenShop, onLang }) {
+  const { C, auraAlpha, glow, st } = useThemed();
+  const { me, people, friendIds, posts, setPhoto, signOut } = useStore();
+  const myAura = me.aura;
+  const myPosts = useMemo(() => posts.filter((p) => p.user === ME_ID), [posts]);
+  const tt0 = titleFor(myAura);
+  const n = nextTitle(myAura);
+  const progress = n ? (myAura - tt0.min) / (n.min - tt0.min) : 1;
+  const totalLikes = myPosts.reduce((s, p) => s + p.likes, 0);
+  const rank = [...friendIds.map((id) => people[id]?.aura || 0), myAura].sort((a, b) => b - a).indexOf(myAura) + 1;
+  const photo = me.photo;
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const savePhoto = async (uri) => {
+    setUploading(true);
+    try { await setPhoto(uri); } catch (e) { Alert.alert(t('Photo non enregistrée'), e.message); } finally { setUploading(false); }
+  };
+
+  // la photo de profil peut venir de la galerie (contrairement aux exploits, qui doivent être pris dans l'appli)
+  const pickPhoto = async (source) => {
+    setPhotoMenu(false);
+    const opts = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 };
+    if (source === 'camera') {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) return Alert.alert(t('Accès à la caméra refusé'), t('Autorise la caméra dans les réglages pour prendre ta photo de profil.'));
+    }
+    const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    if (!res.canceled && res.assets?.length) savePhoto(res.assets[0].uri);
+  };
+
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
+      <Pressable onPress={onOpenShop} style={[st.shopBtnWrap, { top: top + 8 }]} hitSlop={8} accessibilityRole="button">
+        <Glass radius={999} interactive style={st.shopBtn}>
+          <Icon name="storefront-outline" size={18} color={C.text} />
+          <Text style={{ color: C.text, fontWeight: '600', marginLeft: 6 }}>{t('Boutique')}</Text>
+        </Glass>
+      </Pressable>
+      <View style={{ paddingTop: top + 64, paddingHorizontal: PAD, alignItems: 'center' }}>
+        <Pressable onPress={() => setPhotoMenu(!photoMenu)} accessibilityRole="button" accessibilityLabel={t('Changer ta photo de profil')}>
+          <Avatar size={104} breathe me />
+          <View style={[st.photoBadge, me.ultimate && { right: undefined, left: 2 }]}>{uploading ? <ActivityIndicator size="small" color={C.bg} /> : <Icon name="camera" size={15} color={C.bg} />}</View>
+        </Pressable>
+        {photoMenu && (
+          <Glass radius={22} style={st.photoMenu}>
+            <Pressable onPress={() => pickPhoto('library')} style={st.photoMenuItem}><Icon name="image-outline" size={18} color={C.text} /><Text style={st.photoMenuText}>{t('Choisir dans la galerie')}</Text></Pressable>
+            <Pressable onPress={() => pickPhoto('camera')} style={st.photoMenuItem}><Icon name="camera-outline" size={18} color={C.text} /><Text style={st.photoMenuText}>{t('Prendre une photo')}</Text></Pressable>
+            {!!photo && <Pressable onPress={() => { savePhoto(null); setPhotoMenu(false); }} style={st.photoMenuItem}><Icon name="close-circle-outline" size={18} color={C.sub} /><Text style={[st.photoMenuText, { color: C.sub }]}>{t('Retirer la photo')}</Text></Pressable>}
+          </Glass>
+        )}
+        <Text style={st.loreName}>{me.name}</Text>
+        <Text style={st.rowSub}>{me.handle}</Text>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+          <Glass radius={999} tint={auraAlpha(0.16)} style={[st.titlePill, { marginTop: 0 }]}>
+            <Text style={{ color: C.aura, fontWeight: '700' }}>{t(tt0.name)}</Text>
+          </Glass>
+          {me.admin && (
+            <Glass radius={999} tint={auraAlpha(0.16)} style={[st.titlePill, { marginTop: 0, flexDirection: 'row', alignItems: 'center' }]}>
+              <Icon name="shield-crown-outline" size={14} color={C.aura} />
+              <Text style={{ color: C.aura, fontWeight: '800', marginLeft: 6 }}>{t('Admin')}</Text>
+            </Glass>
+          )}
+          {me.ultimate && (
+            <Glass radius={999} tint="rgba(255,214,107,0.16)" style={[st.titlePill, { marginTop: 0, flexDirection: 'row', alignItems: 'center' }]}>
+              <Icon name="crown" size={14} color={ULTIMATE_GOLD} />
+              <Text style={{ color: ULTIMATE_GOLD, fontWeight: '800', marginLeft: 6 }}>{t('Aura Farmer Ultime')}</Text>
+            </Glass>
+          )}
+        </View>
+
+        <Text style={[st.bigAura, glow(22)]}>✦ {num(myAura)}</Text>
+        <Text style={st.sub}>{t('aura totale')}</Text>
+
+        <View style={{ width: '100%', marginTop: 18 }}>
+          <View style={st.barBg}>
+            <View style={[st.barFill, { width: `${Math.max(3, progress * 100)}%` }]} />
+          </View>
+          <Text style={[st.rowSub, { marginTop: 8, textAlign: 'center' }]}>
+            {n ? t('Encore {n} aura pour devenir {title}', { n: num(n.min - myAura), title: t(n.name) }) : t('Rang maximum atteint')}
+          </Text>
+        </View>
+      </View>
+
+      <View style={{ paddingHorizontal: PAD }}>
+        <Glass radius={26} style={st.stats}>
+          <Stat v={myPosts.length} k={t('Exploits')} />
+          <Stat v={totalLikes} k={t('Likes')} />
+          <Stat v={`#${rank}`} k={t('Chez tes amis')} />
+        </Glass>
+
+        <Text style={st.section}>{t('Carte des souvenirs')}</Text>
+        <SouvenirMap posts={myPosts} />
+
+        <Text style={st.section}>{t('Historique')}</Text>
+        {myPosts.length === 0 && <Text style={st.sub}>{t('Ton historique commence avec ton premier exploit. Touche + pour le poster.')}</Text>}
+        {groupByMonth(myPosts).map(([month, items]) => (
+          <View key={month}>
+            <Text style={st.month}>{month}</Text>
+            {items.map((p, i) => {
+              const c = catById(p.cat);
+              const a = computeAura(p);
+              const { day, mon } = dayParts(p.date);
+              return (
+                <View key={p.id} style={{ flexDirection: 'row' }}>
+                  <View style={st.tlDate}>
+                    <Text style={st.tlDay}>{day}</Text>
+                    <Text style={st.tlMon}>{mon}</Text>
+                    {i < items.length - 1 && <View style={st.tlLine} />}
+                  </View>
+                  <Glass radius={22} style={st.tlCard}>
+                    {p.photo && <Image source={{ uri: p.photo }} style={st.tlImg} />}
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <Text style={[st.rowName, { flex: 1, marginRight: 8 }]}>{p.title || t(c.label)}</Text>
+                      <Text style={st.rowAura}>+{a.total} ✦</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
+                      <Icon name="map-marker-outline" size={13} color={C.sub} />
+                      <Text style={[st.rowSub, { marginLeft: 3 }]}>{p.place}</Text>
+                    </View>
+                    {!!p.caption && <Text style={{ color: C.sub, marginTop: 6, lineHeight: 20 }}>{p.caption}</Text>}
+                  </Glass>
+                </View>
+              );
+            })}
+          </View>
+        ))}
+
+        <Text style={st.section}>{t('Paliers')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {TITLES.map((tt) => {
+            const reached = myAura >= tt.min;
+            return (
+              <Glass key={tt.name} radius={999} tint={reached ? auraAlpha(0.14) : undefined} style={st.tierPill}>
+                <Text style={{ color: reached ? C.aura : C.dim, fontWeight: '600', fontSize: 12 }}>{t(tt.name)} <Text style={{ opacity: 0.7 }}>{num(tt.min)}</Text></Text>
+              </Glass>
+            );
+          })}
+        </View>
+
+        <Text style={st.section}>{t('Langue')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {LANGS.map((l) => {
+            const on = getLang() === l.id;
+            return (
+              <Pressable key={l.id} onPress={() => onLang(l.id)} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                <Glass radius={999} interactive tint={on ? auraAlpha(0.2) : undefined} style={st.tierPill}>
+                  <Text style={{ color: on ? C.aura : C.text, fontWeight: '600', fontSize: 13 }}>{l.name}</Text>
+                </Glass>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Pressable onPress={signOut} style={{ marginTop: 34, alignSelf: 'center' }} hitSlop={10} accessibilityRole="button">
+          <Glass radius={999} interactive style={[st.tierPill, { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 10 }]}>
+            <Icon name="logout" size={16} color={C.sub} />
+            <Text style={{ color: C.sub, fontWeight: '600', marginLeft: 8 }}>{t('Se déconnecter')}</Text>
+          </Glass>
+        </Pressable>
+        <LegalLinks style={{ marginTop: 22 }} />
+      </View>
+    </ScrollView>
+  );
+}
+
+// posts du plus récent au plus ancien, rangés par mois : [['Décembre 2026', [...]], ...]
+function groupByMonth(posts) {
+  const groups = [];
+  [...posts].sort((a, b) => b.date - a.date).forEach((p) => {
+    const m = formatMonth(p.date);
+    const last = groups[groups.length - 1];
+    if (last && last[0] === m) last[1].push(p);
+    else groups.push([m, [p]]);
+  });
+  return groups;
+}
+
+function Stat({ v, k }) {
+  const { C, st } = useThemed();
+  return (
+    <View style={{ alignItems: 'center', flex: 1 }}>
+      <Text style={{ color: C.text, fontSize: 19, fontFamily: FONT.display }}>{typeof v === 'number' ? num(v) : v}</Text>
+      <Text style={st.rowSub}>{k}</Text>
+    </View>
+  );
+}
+
+// ════════════════════════ NOUVEAU POST ════════════════════════
+export function PostScreen({ top, onPublish, onCancel }) {
+  const { C, auraAlpha, glow, st } = useThemed();
+  const [title, setTitle] = useState(''); // « Qu'est-ce que t'as fait ? », écrit librement
+  const [manualCat, setManualCat] = useState(null); // type choisi à la main si la détection se trompe
+  const [picking, setPicking] = useState(false);
+  const [photo, setPhoto] = useState(null);
+  const [loc, setLoc] = useState(null); // { status: 'loading' | 'ok' | 'error', place }
+  const [caption, setCaption] = useState('');
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState(null);
+
+  const takePhoto = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) return Alert.alert(t('Accès à la caméra refusé'), t("La photo doit être prise dans l'appli : c'est la preuve de ton exploit. Autorise la caméra dans les réglages."));
+    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [4, 3] });
+    if (!res.canceled && res.assets?.length) {
+      setPhoto(res.assets[0].uri);
+      checkLocation();
+    }
+  };
+
+  const checkLocation = async () => {
+    setLoc({ status: 'loading' });
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) throw new Error('denied');
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      let place = `${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`;
+      try {
+        const [g] = await Location.reverseGeocodeAsync(pos.coords);
+        if (g) place = g.city || g.subregion || g.region || place;
+      } catch {}
+      setLoc({ status: 'ok', place, coords: { lat: pos.coords.latitude, lng: pos.coords.longitude } });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (e) {
+      // navigateur sans GPS (ou refusé) : pas de coordonnées, la position est marquée « non vérifiée »
+      if (Platform.OS === 'web') return setLoc({ status: 'ok', place: t('Position non vérifiée (navigateur)'), coords: null });
+      setLoc({ status: 'error', msg: e.message === 'denied' ? t('Localisation refusée') : t('Position introuvable') });
+    }
+  };
+
+  const cat = title.trim() ? manualCat || guessCategory(title) : null; // le barème vient du texte, sauf correction à la main
+  const ready = title.trim().length > 0 && photo && loc?.status === 'ok';
+  const base = cat ? catById(cat).base : 0;
+
+  const publish = async () => {
+    if (!ready || sending) return;
+    setSending(true);
+    setErr(null);
+    try {
+      await onPublish({ cat, title: title.trim(), photo, place: loc.place, coords: loc.coords, caption: caption.trim() });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (e) {
+      setErr(e.message);
+      setSending(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: top + 8, paddingBottom: 160 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <ScreenTitle size={28}>{t('Nouvel exploit')}</ScreenTitle>
+          <Pressable onPress={onCancel} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Annuler')}>
+            <Glass radius={999} interactive style={st.iconBtn}><Icon name="close" size={22} color={C.text} /></Glass>
+          </Pressable>
+        </View>
+
+        <Step n={1} label={t("Qu'est-ce que t'as fait ?")} done={title.trim().length > 0} />
+        <Glass radius={22}>
+          <TextInput value={title} onChangeText={setTitle} placeholder={t('Ex : wheeling sur 200 m, combat gagné par KO, track day sur circuit…')} placeholderTextColor="rgba(238,236,231,0.42)" style={[st.input, st.titleInput]} maxLength={80} multiline />
+        </Glass>
+        {!!cat && (
+          <View style={st.detected}>
+            <Icon name={catById(cat).icon} size={16} color={base > 0 ? C.aura : C.dim} />
+            <Text style={[st.rowSub, { marginLeft: 6, flex: 1 }]}>
+              {cat === 'autre' ? t('Exploit perso, {n} pts de base', { n: base }) : t(manualCat ? 'Choisi : {cat}, {n} pts de base' : 'Reconnu : {cat}, {n} pts de base', { cat: t(catById(cat).label).toLowerCase(), n: base })}
+            </Text>
+            <Pressable onPress={() => setPicking(!picking)} hitSlop={8} accessibilityRole="button">
+              <Text style={{ color: C.aura, fontWeight: '700', fontSize: 12 }}>{picking ? t('Fermer') : t('Pas ça ? Changer')}</Text>
+            </Pressable>
+          </View>
+        )}
+        {!!cat && picking && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+            {CATEGORIES.map((c) => {
+              const on = cat === c.id;
+              return (
+                <Pressable key={c.id} onPress={() => { setManualCat(c.id); setPicking(false); }} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                  <Glass radius={999} interactive tint={on ? auraAlpha(0.22) : undefined} style={st.catPill}>
+                    <Icon name={c.icon} size={16} color={on ? C.aura : C.sub} />
+                    <Text style={[st.catText, on && { color: C.aura }]}>{t(c.label)}</Text>
+                    <Text style={[st.catText, { opacity: 0.7 }]}>{c.base}</Text>
+                  </Glass>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <Step n={2} label={t("La preuve, prise dans l'appli")} done={!!photo} />
+        <Pressable onPress={takePhoto} accessibilityRole="button" accessibilityLabel={photo ? t('Reprendre la photo') : t('Prendre la photo')}>
+          {photo ? (
+            <View>
+              <Image source={{ uri: photo }} style={st.photo} />
+              <Glass radius={999} style={st.retake}><Icon name="camera-outline" size={16} color={C.text} /><Text style={{ color: C.text, fontWeight: '600', marginLeft: 6 }}>{t('Reprendre')}</Text></Glass>
+            </View>
+          ) : (
+            <Glass radius={28} interactive style={st.photoEmpty}>
+              <View style={st.camBtn}><Icon name="camera-outline" size={30} color={C.bg} /></View>
+              <Text style={{ color: C.text, fontWeight: '700', marginTop: 12 }}>{t('Prendre la photo')}</Text>
+              <Text style={[st.rowSub, { marginTop: 4 }]}>{t('Les photos de la galerie ne comptent pas')}</Text>
+            </Glass>
+          )}
+        </Pressable>
+
+        <Step n={3} label={t('Ta description')} done={caption.trim().length > 0} />
+        <Glass radius={20}>
+          <TextInput value={caption} onChangeText={setCaption} placeholder={t("Écris ce que tu veux : ce que t'as fait, comment, ce que t'as ressenti…")} placeholderTextColor="rgba(238,236,231,0.42)" style={[st.input, { minHeight: 120 }]} multiline maxLength={500} />
+        </Glass>
+        <Text style={[st.rowSub, { textAlign: 'right', marginTop: 6 }]}>{caption.length}/500</Text>
+
+        <Step n={4} label={t('Position vérifiée')} done={loc?.status === 'ok'} />
+        <Glass radius={20} style={st.locBox}>
+          {!loc && <Text style={st.rowSub}>{t('Se vérifie automatiquement après la photo.')}</Text>}
+          {loc?.status === 'loading' && <View style={{ flexDirection: 'row', alignItems: 'center' }}><ActivityIndicator color={C.aura} /><Text style={[st.rowSub, { marginLeft: 10 }]}>{t('Localisation en cours…')}</Text></View>}
+          {loc?.status === 'ok' && <View style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="map-marker-check-outline" size={22} color={C.aura} /><Text style={{ color: C.text, fontWeight: '700', marginLeft: 8 }}>{loc.place}</Text></View>}
+          {loc?.status === 'error' && (
+            <Pressable onPress={checkLocation} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Icon name="map-marker-alert-outline" size={22} color={C.danger} />
+              <Text style={{ color: C.danger, fontWeight: '700', marginLeft: 8 }}>{t('{msg}. Touche pour réessayer.', { msg: loc.msg })}</Text>
+            </Pressable>
+          )}
+        </Glass>
+
+
+        <Glass radius={28} style={st.preview}>
+          <View style={{ height: 150, alignItems: 'center', justifyContent: 'center' }}>
+            <Halo size={84} intensity={exploitIntensity(base)}>
+              <Text style={[{ color: base > 0 ? C.auraHot : C.dim, fontSize: 30, fontWeight: '800' }, base > 0 && glow(12)]}>+{base}</Text>
+            </Halo>
+          </View>
+          <Text style={{ color: C.text, fontWeight: '700' }}>{cat ? t('Aura de base garantie') : t('Décris ton exploit pour voir son aura')}</Text>
+          <Text style={[st.rowSub, { marginTop: 2 }]}>{t("jusqu'à ×3 selon les likes")}</Text>
+        </Glass>
+
+        <Text style={[st.rowSub, { marginTop: 16, textAlign: 'center', lineHeight: 18 }]}>{t("Un exploit illégal ou qui met des vies en danger ne rapporte pas d'aura.")}</Text>
+        {!!err && <Text style={{ color: C.danger, textAlign: 'center', marginTop: 10, fontWeight: '600' }}>{err}</Text>}
+        <GlassButton label={sending ? t('Envoi…') : t('Farmer mon aura')} loading={sending} onPress={publish} disabled={!ready || sending} style={{ marginTop: 10 }} />
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Step({ n, label, done }) {
+  const { C, st } = useThemed();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 26, marginBottom: 10 }}>
+      <View style={[st.stepNum, done && { backgroundColor: C.aura, borderColor: C.aura }]}>
+        {done ? <Icon name="check" size={14} color={C.bg} /> : <Text style={{ color: C.sub, fontWeight: '700', fontSize: 12 }}>{n}</Text>}
+      </View>
+      <Text style={{ color: C.text, fontWeight: '700', fontSize: 16, marginLeft: 10 }}>{label}</Text>
+    </View>
+  );
+}
+
+// ════════════════════════ BOUTIQUE ════════════════════════
+const FX_LABEL = { sparkle: 'Scintille', flicker: 'Vacille', pulse: 'Respire', orbit: 'Éclats en orbite', shift: 'Change de couleur' };
+const fxLabel = (fx) => t(FX_LABEL[fx]);
+
+// Le paiement n'est pas encore branché (Stripe / achats intégrés) : on peut tout prévisualiser
+// et équiper ce qu'on possède, les objets payants affichent « Bientôt disponible ».
+export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDecors, onEquip, onBack }) {
+  const { C, st } = useThemed();
+  const { me, myAura } = useStore();
+  const [shelf, setShelf] = useState('theme'); // theme | decor
+  const [sel, setSel] = useState({ kind: 'theme', id: themeId });
+
+  const packOwned = ownedThemes.length >= THEMES.length && ownedDecors.length >= DECORS.length;
+  const item = sel.kind === 'ultimate' ? ULTIMATE : sel.kind === 'pack' ? PACK : sel.kind === 'decor' ? decorById(sel.id) : themeById(sel.id);
+  const isOwned = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? ownedDecors.includes(sel.id) : ownedThemes.includes(sel.id);
+  const equipped = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? decorId === sel.id : themeId === sel.id;
+
+  const pick = (kind, id) => {
+    setSel({ kind, id });
+    Haptics.selectionAsync().catch(() => {});
+  };
+  const openShelf = (k) => {
+    setShelf(k);
+    pick(k, k === 'decor' ? decorId : themeId);
+  };
+
+  // l'aperçu : l'aura choisie (ou celle équipée) sur le décor choisi (ou celui équipé)
+  const previewTheme = sel.kind === 'theme' ? themeById(sel.id) : sel.kind === 'pack' ? themeById('aurore') : themeById(themeId);
+  const previewScene = sel.kind === 'decor' ? sel.id : sel.kind === 'pack' ? 'aurore' : decorId;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: top + 8, paddingBottom: 240 }} showsVerticalScrollIndicator={false}>
+        <Pressable onPress={onBack} hitSlop={10} style={{ alignSelf: 'flex-start', marginBottom: 12 }} accessibilityRole="button" accessibilityLabel={t('Retour')}>
+          <Glass radius={999} interactive style={st.backBtn}>
+            <Icon name="chevron-left" size={22} color={C.text} />
+            <Text style={{ color: C.text, fontWeight: '600' }}>{t('Retour')}</Text>
+          </Glass>
+        </Pressable>
+        <ScreenTitle>{t('Boutique')}</ScreenTitle>
+        <Text style={st.sub}>{t("Des auras animées pour ton halo et des décors vivants pour le fond de l'appli.")}</Text>
+
+        <ThemeContext.Provider value={previewTheme}>
+          <ShopPreview myAura={myAura} scene={previewScene} item={item} kind={sel.kind} />
+        </ThemeContext.Provider>
+
+        <UltimateCard on={sel.kind === 'ultimate'} owned={me.ultimate} onPress={() => pick('ultimate', ULTIMATE.id)} />
+
+        <Pressable onPress={() => pick('pack', PACK.id)} accessibilityRole="radio" accessibilityState={{ selected: sel.kind === 'pack' }}>
+          <Glass radius={26} interactive tint={sel.kind === 'pack' ? 'rgba(255,255,255,0.12)' : undefined} style={st.packCard}>
+            <View style={st.packThumb}>
+              <ThemeContext.Provider value={themeById('aurore')}>
+                <AuraBackdrop scene="aurore" />
+              </ThemeContext.Provider>
+            </View>
+            <View style={{ flex: 1, marginLeft: 14 }}>
+              <Text style={st.rowName}>{t(PACK.name)}</Text>
+              <Text style={[st.rowSub, { marginTop: 2, lineHeight: 17 }]}>{t(PACK.desc)}</Text>
+            </View>
+            <Text style={{ color: packOwned ? C.sub : C.text, fontWeight: '800', marginLeft: 8 }}>{packOwned ? t('Possédé') : formatPrice(PACK.price)}</Text>
+          </Glass>
+        </Pressable>
+
+        <Glass radius={999} interactive style={[st.segment, { marginTop: 18, marginBottom: 14 }]}>
+          {[['theme', t('Auras')], ['decor', t('Décors')]].map(([k, label]) => (
+            <Pressable key={k} onPress={() => openShelf(k)} style={[st.seg, shelf === k && st.segOn]} accessibilityRole="tab" accessibilityState={{ selected: shelf === k }}>
+              <Text style={shelf === k ? st.segTextOn : st.segText}>{label}</Text>
+            </Pressable>
+          ))}
+        </Glass>
+
+        {shelf === 'theme' && THEMES.map((th) => {
+          const on = sel.kind === 'theme' && sel.id === th.id;
+          const mine = ownedThemes.includes(th.id);
+          return (
+            <Pressable key={th.id} onPress={() => pick('theme', th.id)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ marginBottom: 8 }}>
+              <Glass radius={24} interactive tint={on ? 'rgba(255,255,255,0.12)' : undefined} style={st.themeRow}>
+                <ThemeContext.Provider value={th}>
+                  <Swatch />
+                </ThemeContext.Provider>
+                <View style={{ flex: 1, marginLeft: 18 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={st.rowName}>{t(th.name)}</Text>
+                    {th.fx !== 'none' && <View style={st.fxTag}><Text style={st.fxText}>{fxLabel(th.fx)}</Text></View>}
+                  </View>
+                  <Text style={[st.rowSub, { marginTop: 2, lineHeight: 17 }]}>{t(th.desc)}</Text>
+                </View>
+                <ItemState mine={mine} equipped={themeId === th.id} price={th.price} />
+              </Glass>
+            </Pressable>
+          );
+        })}
+
+        {shelf === 'decor' && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+            {DECORS.map((d) => {
+              const on = sel.kind === 'decor' && sel.id === d.id;
+              const mine = ownedDecors.includes(d.id);
+              return (
+                <Pressable key={d.id} onPress={() => pick('decor', d.id)} style={{ width: '48.5%', marginBottom: 12 }} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                  <Glass radius={24} interactive tint={on ? 'rgba(255,255,255,0.12)' : undefined} style={{ padding: 6 }}>
+                    <View style={st.decorThumb}><AuraBackdrop scene={d.id} /></View>
+                    <View style={{ padding: 8 }}>
+                      <Text style={st.rowName} numberOfLines={1}>{t(d.name)}</Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                        <Text style={st.rowSub}>{t('Animé')}</Text>
+                        <ItemState mine={mine} equipped={decorId === d.id} price={d.price} />
+                      </View>
+                    </View>
+                  </Glass>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <Text style={[st.rowSub, { marginTop: 14, textAlign: 'center' }]}>{t('Les achats ouvrent bientôt. En attendant, tu peux tout essayer en aperçu.')}</Text>
+      </ScrollView>
+
+      <ThemeContext.Provider value={previewTheme}>
+        <ShopFooter bottom={bottom} item={item} kind={sel.kind} isOwned={isOwned} equipped={equipped} onEquip={() => onEquip(sel.kind, sel.id)} />
+      </ThemeContext.Provider>
+    </View>
+  );
+}
+
+// la carte dorée en haut de la boutique
+function UltimateCard({ on, owned, onPress }) {
+  const { C, st } = useThemed();
+  const { me } = useStore();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ marginBottom: 12 }}>
+      <Glass radius={26} interactive tint={on ? 'rgba(255,214,107,0.16)' : 'rgba(255,214,107,0.07)'} style={[st.packCard, { borderColor: 'rgba(255,214,107,0.5)', borderWidth: 1 }]}>
+        <View style={[st.packThumb, { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,214,107,0.1)' }]}>
+          <View><Avatar person={{ ...me, ultimate: false }} size={48} halo={false} /><UltimateBadge size={48} /></View>
+        </View>
+        <View style={{ flex: 1, marginLeft: 14 }}>
+          <Text style={[st.rowName, { color: ULTIMATE_GOLD }]}>{t(ULTIMATE.name)}</Text>
+          <Text style={[st.rowSub, { marginTop: 2, lineHeight: 17 }]}>{t(ULTIMATE.desc)}</Text>
+        </View>
+        <Text style={{ color: owned ? C.sub : ULTIMATE_GOLD, fontWeight: '800', marginLeft: 8 }}>{owned ? t('Possédé') : formatPrice(ULTIMATE.price)}</Text>
+      </Glass>
+    </Pressable>
+  );
+}
+
+function ItemState({ mine, equipped, price }) {
+  const { C } = useThemed();
+  if (equipped) return <Icon name="check-circle" size={20} color={C.text} accessibilityLabel={t('Équipé')} />;
+  return <Text style={{ color: mine ? C.sub : C.text, fontWeight: '700' }}>{mine ? t('Possédé') : formatPrice(price)}</Text>;
+}
+
+// l'aperçu en direct : le décor animé, et ton halo avec l'aura choisie par-dessus
+function ShopPreview({ myAura, scene, item, kind }) {
+  const { C, glow, st, name, fx } = useThemed();
+  const { me } = useStore();
+  const caption = kind === 'ultimate' ? t('Ta couronne d’Aura Farmer Ultime') : kind === 'decor' ? t('Décor {name}', { name: t(item.name) }) : kind === 'pack' ? t('Tout ce que contient le pack') : t('Aura {name}', { name: t(name) }) + (fx !== 'none' ? `, ${fxLabel(fx).toLowerCase()}` : '');
+  const person = kind === 'ultimate' ? { ...me, ultimate: true } : me;
+  return (
+    <View style={st.previewHero}>
+      <AuraBackdrop scene={scene} />
+      <Halo size={88} intensity={0.85} breathe>
+        <Avatar person={person} size={88} halo={false} />
+      </Halo>
+      <Text style={[{ color: C.auraHot, fontSize: 26, fontFamily: FONT.heavy, marginTop: 84 }, glow(18)]}>✦ {num(myAura)}</Text>
+      <Glass radius={999} blur={false} style={{ paddingHorizontal: 14, paddingVertical: 6, marginTop: 8, backgroundColor: 'rgba(0,0,0,0.35)' }}>
+        <Text style={{ color: C.text, fontWeight: '600', fontSize: 13 }}>{caption}</Text>
+      </Glass>
+    </View>
+  );
+}
+
+function Swatch() {
+  const { C } = useThemed();
+  return (
+    <Halo size={26} intensity={0.55}>
+      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: C.aura }} />
+    </Halo>
+  );
+}
+
+// panneau de verre flottant en bas de la boutique
+function ShopFooter({ bottom, item, kind, isOwned, equipped, onEquip }) {
+  const { st } = useThemed();
+  const equippedLabel = kind === 'ultimate' ? t('Tu es Aura Farmer Ultime') : kind === 'pack' ? t('Pack possédé') : kind === 'decor' ? t('Décor équipé') : t('Aura équipée');
+  const itemName = t(item.name);
+  return (
+    <View style={[st.shopFooterWrap, { bottom: Math.max(bottom, 14) }]}>
+      <Glass radius={32} style={st.shopFooter}>
+        {equipped
+          ? <GlassButton label={equippedLabel} ghost />
+          : isOwned
+            ? <GlassButton label={t('Équiper {item}', { item: itemName })} onPress={onEquip} />
+            : <GlassButton label={t('Bientôt disponible · {price}', { price: formatPrice(item.price) })} ghost disabled />}
+      </Glass>
+    </View>
+  );
+}
+
+const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
+  wordmark: { color: C.auraHot, fontSize: 26, fontFamily: FONT.heavy, letterSpacing: -0.6 },
+  stickyWrap: { position: 'absolute', top: 0, left: PAD, right: PAD },
+  sticky: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 18, paddingRight: 6, paddingVertical: 6 },
+  stickyBrand: { color: C.auraHot, fontFamily: FONT.heavy, fontSize: 16 },
+  storyRing: { padding: 3, borderRadius: 40, borderWidth: 2 },
+  sub: { color: C.sub, fontWeight: '500', marginTop: 4, lineHeight: 20 },
+  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  backBtn: { height: 40, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 14 },
+  segment: { flexDirection: 'row', padding: 4, marginTop: 16 },
+  seg: { flex: 1, borderRadius: 999, paddingVertical: 10, alignItems: 'center' },
+  segOn: { backgroundColor: 'rgba(255,255,255,0.14)' },
+  segTextOn: { color: C.text, fontWeight: '700' },
+  segText: { color: C.sub, fontWeight: '600' },
+  podName: { color: C.text, fontWeight: '700', marginTop: 10 },
+  podAura: { color: C.sub, fontWeight: '600', fontSize: 12, marginBottom: 8 },
+  podBlock: { width: '100%', alignItems: 'center', paddingTop: 10 },
+  podRank: { color: C.sub, fontSize: 24, fontFamily: FONT.display },
+  rankRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, marginBottom: 8 },
+  rankNum: { color: C.sub, fontWeight: '700', width: 28, fontSize: 15 },
+  rowName: { color: C.text, fontWeight: '700', fontSize: 15 },
+  rowSub: { color: C.sub, fontWeight: '500', fontSize: 12 },
+  rowAura: { color: C.aura, fontWeight: '700' },
+  badge: { width: '31.33%', marginHorizontal: '1%', paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', marginBottom: 10 },
+  badgeLocked: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  badgeName: { color: C.text, fontWeight: '700', fontSize: 12, textAlign: 'center', marginTop: 6, minHeight: 30 },
+  badgePts: { color: C.aura, fontWeight: '600', fontSize: 11, marginTop: 2 },
+  photoBadge: { position: 'absolute', right: 2, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: C.aura, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(0,0,0,0.5)' },
+  photoMenu: { marginTop: 14, padding: 6, alignSelf: 'stretch' },
+  photoMenuItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, paddingHorizontal: 12, borderRadius: 16 },
+  photoMenuText: { color: C.text, fontWeight: '600', marginLeft: 10 },
+  shopBtnWrap: { position: 'absolute', right: PAD, zIndex: 2 },
+  shopBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 9 },
+  loreName: { color: C.text, fontSize: 24, fontFamily: FONT.display, marginTop: 40 },
+  titlePill: { paddingHorizontal: 16, paddingVertical: 6, marginTop: 12 },
+  bigAura: { color: C.auraHot, fontSize: 40, fontFamily: FONT.heavy, marginTop: 18 },
+  barBg: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 3, backgroundColor: C.aura },
+  stats: { flexDirection: 'row', paddingVertical: 18, marginTop: 24 },
+  section: { color: C.text, fontFamily: FONT.display, fontSize: 17, marginTop: 30, marginBottom: 14 },
+  month: { color: C.sub, fontWeight: '700', fontSize: 13, marginBottom: 10, marginTop: 4 },
+  tlDate: { width: 44, alignItems: 'center', paddingTop: 12 },
+  tlDay: { color: C.text, fontWeight: '800', fontSize: 18, lineHeight: 20 },
+  tlMon: { color: C.sub, fontWeight: '600', fontSize: 11, marginBottom: 6 },
+  tlDot: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'rgba(255,255,255,0.1)' },
+  tlLine: { width: 1, flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', marginVertical: 4 },
+  tlCard: { flex: 1, padding: 14, marginLeft: 8, marginBottom: 14 },
+  tlImg: { height: 120, borderRadius: 14, marginBottom: 10 },
+  tierPill: { paddingHorizontal: 12, paddingVertical: 7 },
+  catPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, paddingVertical: 10 },
+  catText: { color: C.sub, fontWeight: '600', fontSize: 13 },
+  titleInput: { minHeight: 0, fontSize: 18, fontWeight: '700' },
+  detected: { flexDirection: 'row', alignItems: 'center', marginTop: 8, marginLeft: 4 },
+  photo: { height: 240, borderRadius: 28 },
+  retake: { position: 'absolute', right: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8 },
+  photoEmpty: { height: 200, alignItems: 'center', justifyContent: 'center' },
+  camBtn: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: C.text },
+  locBox: { padding: 16 },
+  input: { position: 'relative', padding: 16, color: C.text, fontSize: 15, minHeight: 84, textAlignVertical: 'top' },
+  preview: { paddingBottom: 18, marginTop: 26, alignItems: 'center' },
+  stepNum: { width: 26, height: 26, borderRadius: 13, borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)', backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
+  previewHero: { alignItems: 'center', paddingTop: 96, paddingBottom: 22, marginVertical: 18, borderRadius: 32, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
+  packCard: { flexDirection: 'row', alignItems: 'center', padding: 10 },
+  packThumb: { width: 76, height: 76, borderRadius: 18, overflow: 'hidden' },
+  decorThumb: { height: 120, borderRadius: 18, overflow: 'hidden' },
+  fxTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
+  fxText: { color: C.text, fontSize: 10, fontWeight: '700' },
+  themeRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 14 },
+  shopFooterWrap: { position: 'absolute', left: 12, right: 12 },
+  shopFooter: { padding: 12 },
+});

@@ -1,0 +1,284 @@
+-- ════════════════════════════════════════════════════════════════════
+-- AuraFarm : base de données Supabase
+-- À coller en entier dans Supabase > SQL Editor > New query, puis Run.
+-- Peut être relancé sans danger (tout est en « if not exists » / « or replace »).
+-- ════════════════════════════════════════════════════════════════════
+
+-- ─── Profils (un par compte) ───────────────────────────────────────────
+create table if not exists public.profiles (
+  id uuid primary key references auth.users on delete cascade,
+  username text unique not null check (username ~ '^[a-z0-9._]{3,20}$'),
+  name text not null check (char_length(name) between 1 and 30),
+  avatar_url text,
+  created_at timestamptz not null default now()
+);
+alter table public.profiles enable row level security;
+
+drop policy if exists "profils visibles par les membres" on public.profiles;
+create policy "profils visibles par les membres" on public.profiles
+  for select to authenticated using (true);
+
+drop policy if exists "modifier son propre profil" on public.profiles;
+create policy "modifier son propre profil" on public.profiles
+  for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+-- seuls le nom, le pseudo et la photo sont modifiables
+revoke update on public.profiles from authenticated, anon;
+grant update (username, name, avatar_url) on public.profiles to authenticated;
+
+-- le profil est créé automatiquement à l'inscription.
+-- Email + mot de passe : pseudo et nom choisis dans l'appli.
+-- Google : pas de pseudo, on en fabrique un à partir de l'email (kai.wingsuit@gmail.com → kai.wingsuit),
+-- avec un chiffre au bout s'il est déjà pris ; le nom et la photo viennent du compte Google.
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  base text;
+  u text;
+  n int := 0;
+begin
+  base := lower(coalesce(nullif(meta ->> 'username', ''), split_part(coalesce(new.email, ''), '@', 1)));
+  base := left(regexp_replace(base, '[^a-z0-9._]', '', 'g'), 20);
+  if char_length(base) < 3 then base := base || 'farmer'; end if;
+  u := base;
+  while exists (select 1 from public.profiles where username = u) loop
+    n := n + 1;
+    u := left(base, 20 - char_length(n::text)) || n::text;
+  end loop;
+  insert into public.profiles (id, username, name, avatar_url)
+  values (
+    new.id,
+    u,
+    left(coalesce(nullif(meta ->> 'name', ''), nullif(meta ->> 'full_name', ''), u), 30),
+    coalesce(nullif(meta ->> 'avatar_url', ''), nullif(meta ->> 'picture', ''))
+  );
+  return new;
+end;
+$$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users for each row execute function public.handle_new_user();
+
+-- vérifier qu'un pseudo est libre avant l'inscription (appelable sans être connecté)
+create or replace function public.username_available(u text)
+returns boolean language sql security definer set search_path = '' stable as $$
+  select not exists (select 1 from public.profiles where username = lower(u));
+$$;
+grant execute on function public.username_available(text) to anon, authenticated;
+
+-- ─── Posts (exploits) ──────────────────────────────────────────────────
+create table if not exists public.posts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references public.profiles on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  cat text not null check (cat in ('heros','parachute','elastique','aviation','endurance','moto','circuit','combat','victoire','sommet','falaise','force','transfo','plongee','eauvive','speleo','velo','natation','escalade','glisse','ski','voile','froid','survie','sportco','solo','peur','scene','business','accompli','creation','danse','gaming','bienfait','surf','bivouac','autre','rando')),
+  caption text not null default '' check (char_length(caption) <= 500),
+  place text,
+  lat double precision,
+  lng double precision,
+  photo_url text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists posts_created_idx on public.posts (created_at desc);
+alter table public.posts enable row level security;
+
+drop policy if exists "posts visibles par les membres" on public.posts;
+create policy "posts visibles par les membres" on public.posts
+  for select to authenticated using (true);
+
+drop policy if exists "publier en son nom" on public.posts;
+create policy "publier en son nom" on public.posts
+  for insert to authenticated with check (user_id = (select auth.uid()));
+
+drop policy if exists "supprimer ses posts" on public.posts;
+create policy "supprimer ses posts" on public.posts
+  for delete to authenticated using (user_id = (select auth.uid()));
+
+-- ─── Likes ─────────────────────────────────────────────────────────────
+create table if not exists public.likes (
+  post_id uuid not null references public.posts on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+alter table public.likes enable row level security;
+
+drop policy if exists "likes visibles par les membres" on public.likes;
+create policy "likes visibles par les membres" on public.likes
+  for select to authenticated using (true);
+
+drop policy if exists "liker en son nom" on public.likes;
+create policy "liker en son nom" on public.likes
+  for insert to authenticated with check (user_id = (select auth.uid()));
+
+drop policy if exists "retirer son like" on public.likes;
+create policy "retirer son like" on public.likes
+  for delete to authenticated using (user_id = (select auth.uid()));
+
+-- ─── Amis ──────────────────────────────────────────────────────────────
+-- requester envoie la demande, addressee l'accepte (status passe à 'accepted')
+create table if not exists public.friendships (
+  requester uuid not null default auth.uid() references public.profiles on delete cascade,
+  addressee uuid not null references public.profiles on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'accepted')),
+  created_at timestamptz not null default now(),
+  primary key (requester, addressee),
+  check (requester <> addressee)
+);
+-- une seule relation par paire, dans un sens ou dans l'autre
+create unique index if not exists friendships_pair_idx
+  on public.friendships (least(requester, addressee), greatest(requester, addressee));
+alter table public.friendships enable row level security;
+
+drop policy if exists "voir ses relations" on public.friendships;
+create policy "voir ses relations" on public.friendships
+  for select to authenticated using ((select auth.uid()) in (requester, addressee));
+
+drop policy if exists "envoyer une demande" on public.friendships;
+create policy "envoyer une demande" on public.friendships
+  for insert to authenticated with check (requester = (select auth.uid()) and status = 'pending');
+
+drop policy if exists "accepter une demande reçue" on public.friendships;
+create policy "accepter une demande reçue" on public.friendships
+  for update to authenticated
+  using (addressee = (select auth.uid()))
+  with check (addressee = (select auth.uid()) and status = 'accepted');
+
+drop policy if exists "refuser ou retirer" on public.friendships;
+create policy "refuser ou retirer" on public.friendships
+  for delete to authenticated using ((select auth.uid()) in (requester, addressee));
+
+-- on ne peut changer que le statut (pas qui est dans la relation)
+revoke update on public.friendships from authenticated, anon;
+grant update (status) on public.friendships to authenticated;
+
+-- ─── Photos (stockage) ─────────────────────────────────────────────────
+-- bucket public en lecture : les photos s'affichent avec leur lien.
+-- chacun n'écrit que dans son dossier : photos/<son id>/...
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+-- 3 Mo max par photo : l'appli les compresse avant (environ 200 à 400 Ko)
+values ('photos', 'photos', true, 3145728, array['image/jpeg', 'image/png', 'image/webp', 'image/heic'])
+on conflict (id) do nothing;
+
+drop policy if exists "envoyer dans son dossier" on storage.objects;
+create policy "envoyer dans son dossier" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "supprimer dans son dossier" on storage.objects;
+create policy "supprimer dans son dossier" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ─── Ajout par QR code ─────────────────────────────────────────────────
+-- Le QR code contient un code secret valable 10 minutes.
+-- Celui qui le scanne devient ami tout de suite (on est face à face, pas besoin d'accepter).
+-- Personne ne peut lire les codes des autres : seules les deux fonctions ci-dessous y touchent.
+create table if not exists public.friend_codes (
+  user_id uuid primary key references public.profiles on delete cascade,
+  code text unique not null,
+  created_at timestamptz not null default now()
+);
+alter table public.friend_codes enable row level security;
+-- aucune policy : la table n'est accessible que par les fonctions security definer
+
+-- crée un nouveau code pour moi (l'ancien ne marche plus)
+create or replace function public.new_friend_code()
+returns text language plpgsql security definer set search_path = '' as $$
+declare c text := replace(gen_random_uuid()::text, '-', '');
+begin
+  if auth.uid() is null then raise exception 'non connecté'; end if;
+  insert into public.friend_codes (user_id, code, created_at) values (auth.uid(), c, now())
+  on conflict (user_id) do update set code = excluded.code, created_at = excluded.created_at;
+  return c;
+end;
+$$;
+
+-- utilise le code scanné : crée l'amitié et renvoie l'id du nouvel ami
+create or replace function public.redeem_friend_code(c text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare owner uuid;
+begin
+  if auth.uid() is null then raise exception 'non connecté'; end if;
+  select user_id into owner from public.friend_codes
+    where code = c and created_at > now() - interval '10 minutes';
+  if owner is null then raise exception 'code expiré'; end if;
+  if owner = auth.uid() then raise exception 'ton propre code'; end if;
+  delete from public.friendships
+    where (requester = owner and addressee = auth.uid()) or (requester = auth.uid() and addressee = owner);
+  insert into public.friendships (requester, addressee, status) values (auth.uid(), owner, 'accepted');
+  return owner;
+end;
+$$;
+
+revoke execute on function public.new_friend_code() from public, anon;
+revoke execute on function public.redeem_friend_code(text) from public, anon;
+grant execute on function public.new_friend_code() to authenticated;
+grant execute on function public.redeem_friend_code(text) to authenticated;
+
+-- ─── Aura Farmer Ultime (objet de la boutique) ─────────────────────────
+-- Badge sur la photo, en tête des suggestions, à la une dans « Pour toi ».
+-- Personne ne peut cocher cette case lui-même (pas de droit d'update sur la colonne).
+alter table public.profiles add column if not exists is_ultimate boolean not null default false;
+
+-- Le paiement n'est pas encore branché : le statut se donne depuis le serveur uniquement,
+-- après un paiement confirmé (webhook Stripe, ou achats intégrés Apple / Google).
+-- (ancienne fonction d'achat simulé, supprimée)
+drop function if exists public.buy_ultimate_simulated();
+
+-- ─── Admin ─────────────────────────────────────────────────────────────
+-- Aucun mot de passe ici : l'admin est reconnu par son email, une fois cet email CONFIRMÉ
+-- (sinon n'importe qui pourrait créer un compte avec ton adresse sans y avoir accès).
+-- Le mot de passe reste celui que tu choisis à l'inscription, comme tout le monde.
+alter table public.profiles add column if not exists is_admin boolean not null default false;
+-- (personne ne peut modifier is_admin depuis l'appli : la colonne n'est pas dans le « grant update » plus haut)
+
+create table if not exists public.admin_emails (
+  email text primary key
+);
+alter table public.admin_emails enable row level security; -- aucune policy : invisible depuis l'appli
+revoke all on public.admin_emails from anon, authenticated;
+
+-- ⚠️ vérifie l'adresse : c'est celle qui deviendra admin
+insert into public.admin_emails (email) values ('usmarko@gmail.com') on conflict do nothing;
+
+create or replace function public.sync_admin()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  update public.profiles
+     set is_admin = (new.email_confirmed_at is not null
+                     and exists (select 1 from public.admin_emails a where lower(a.email) = lower(new.email)))
+   where id = new.id;
+  return new;
+end;
+$$;
+
+-- nommé pour passer après on_auth_user_created (les triggers s'exécutent par ordre alphabétique)
+drop trigger if exists on_auth_user_sync_admin on auth.users;
+create trigger on_auth_user_sync_admin
+  after insert or update of email, email_confirmed_at on auth.users
+  for each row execute function public.sync_admin();
+
+-- pour un compte qui existe déjà
+update public.profiles p
+   set is_admin = (u.email_confirmed_at is not null
+                   and exists (select 1 from public.admin_emails a where lower(a.email) = lower(u.email)))
+  from auth.users u
+ where u.id = p.id;
+
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select is_admin from public.profiles where id = (select auth.uid())), false);
+$$;
+revoke execute on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
+-- l'admin peut supprimer n'importe quel post (modération), et sa photo
+drop policy if exists "admin supprime les posts" on public.posts;
+create policy "admin supprime les posts" on public.posts
+  for delete to authenticated using ((select public.is_admin()));
+
+drop policy if exists "admin supprime les photos" on storage.objects;
+create policy "admin supprime les photos" on storage.objects
+  for delete to authenticated using (bucket_id = 'photos' and (select public.is_admin()));
