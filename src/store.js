@@ -31,7 +31,7 @@ function rawError(e) {
   if (/invalid login credentials/i.test(m)) return 'Email ou mot de passe incorrect.';
   if (/email not confirmed/i.test(m)) return "Ton email n'est pas encore confirmé. Ouvre le lien reçu par email, puis reconnecte-toi.";
   if (/already registered|already been registered/i.test(m)) return 'Un compte existe déjà avec cet email. Connecte-toi.';
-  if (/password|weak/i.test(m) && /(at least|short|characters|contain|weak)/i.test(m)) return 'Mot de passe trop faible : 12 caractères minimum, avec des lettres, au moins un chiffre et un symbole.';
+  if (/password|weak/i.test(m) && /(at least|short|characters|contain|weak)/i.test(m)) return 'Mot de passe trop faible : 12 caractères minimum, avec une minuscule, une majuscule, un chiffre et un symbole.';
   if (/rate limit|too many/i.test(m)) return "Trop de tentatives d'affilée. Réessaie dans quelques minutes.";
   if (/invalid.*email|email.*invalid/i.test(m)) return "Cette adresse email n'est pas valide.";
   if (/network|fetch/i.test(m)) return 'Pas de connexion au serveur. Vérifie ton internet.';
@@ -53,9 +53,10 @@ export const USERNAME_RE = /^[a-z0-9._]{3,20}$/;
 // 12 caractères minimum, avec des lettres, au moins un chiffre et au moins un symbole.
 export const PASSWORD_RULES = [
   { id: 'length', label: '12 caractères minimum', ok: (p) => p.length >= 12 },
-  { id: 'letter', label: 'Des lettres', ok: (p) => /\p{L}/u.test(p) },
+  { id: 'lower', label: 'Une minuscule', ok: (p) => /\p{Ll}/u.test(p) },
+  { id: 'upper', label: 'Une majuscule', ok: (p) => /\p{Lu}/u.test(p) },
   { id: 'digit', label: 'Au moins un chiffre', ok: (p) => /\d/.test(p) },
-  { id: 'symbol', label: 'Au moins un symbole (! ? . @ # …)', ok: (p) => /[^\p{L}\d\s]/u.test(p) },
+  { id: 'symbol', label: 'Au moins un symbole (! ? . @ # …)', ok: (p) => /[!@#$%^&*()_+\-=[\]{};':"\\|<>?,./`~]/.test(p) }, // les symboles acceptés par Supabase
 ];
 export const passwordOk = (p) => PASSWORD_RULES.every((r) => r.ok(p));
 
@@ -165,7 +166,7 @@ function useOnlineStore() {
     const { data: free, error: e1 } = await supabase.rpc('username_available', { u });
     if (e1) throw new Error(frError(e1));
     if (!free) throw new Error(t('Ce pseudo est déjà pris. Choisis-en un autre.'));
-    if (!passwordOk(password)) throw new Error(t('Mot de passe trop faible : 12 caractères minimum, avec des lettres, au moins un chiffre et un symbole.'));
+    if (!passwordOk(password)) throw new Error(t('Mot de passe trop faible : 12 caractères minimum, avec une minuscule, une majuscule, un chiffre et un symbole.'));
     const { data: d, error: e2 } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { username: u, name: name.trim() || u } } });
     if (e2) throw new Error(frError(e2));
     return { needsConfirm: !d.session };

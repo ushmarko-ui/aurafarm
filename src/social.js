@@ -455,7 +455,7 @@ export function AuthScreen({ top }) {
             </View>
 
             <Field label={t('Email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" placeholder="toi@exemple.com" />
-            <Field label={t('Mot de passe')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} textContentType={mode === 'signin' ? 'password' : 'newPassword'} placeholder={mode === 'signin' ? '' : t('12 caractères, un chiffre, un symbole')} onSubmitEditing={submit} />
+            <Field label={t('Mot de passe')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} textContentType={mode === 'signin' ? 'password' : 'newPassword'} placeholder={mode === 'signin' ? '' : t('12 caractères, majuscule, chiffre, symbole')} onSubmitEditing={submit} />
             {mode === 'signup' && <PasswordChecklist password={password} />}
             {mode === 'signup' && (
               <>

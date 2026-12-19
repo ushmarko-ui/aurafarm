@@ -49,11 +49,11 @@ le prénom et la photo du compte Google.
 
 ### Règle des mots de passe (pour tout le monde)
 
-L'appli exige 12 caractères minimum, avec des lettres, au moins un chiffre et au moins un symbole.
+L'appli exige 12 caractères minimum, avec une minuscule, une majuscule, un chiffre et un symbole.
 Pour que la règle ne puisse pas être contournée, impose-la aussi côté serveur :
 **Authentication > Sign In / Providers > Email** (ou **Auth > Policies** selon la version) :
 - *Minimum password length* : **12** ;
-- *Password requirements* : **Lowercase, uppercase letters, digits and symbols** (ou l'option la plus stricte proposée).
+- *Password requirements* : **Lowercase, uppercase letters, digits and symbols (recommended)**.
 
 ### Emails de confirmation (à laisser activés)
 
