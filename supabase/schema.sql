@@ -241,7 +241,7 @@ alter table public.admin_emails enable row level security; -- aucune policy : in
 revoke all on public.admin_emails from anon, authenticated;
 
 -- ⚠️ vérifie l'adresse : c'est celle qui deviendra admin
-insert into public.admin_emails (email) values ('usmarko@gmail.com') on conflict do nothing;
+insert into public.admin_emails (email) values ('ushmarko@gmail.com') on conflict do nothing;
 
 create or replace function public.sync_admin()
 returns trigger language plpgsql security definer set search_path = '' as $$
