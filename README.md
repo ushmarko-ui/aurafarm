@@ -1,5 +1,10 @@
 # AuraFarm — farm ton lore
 
+**🌐 Site en ligne : [ushmarko-ui.github.io/aurafarm](https://ushmarko-ui.github.io/aurafarm/)**
+· Code : [github.com/ushmarko-ui/aurafarm](https://github.com/ushmarko-ui/aurafarm)
+
+Le site se met à jour tout seul à chaque `git push` (environ 2 minutes, suivi dans l'onglet **Actions** du dépôt).
+
 Appli Expo (SDK 58). Fonctionne sur iPhone, Android et navigateur web.
 
 ## Lancer sur ton téléphone
