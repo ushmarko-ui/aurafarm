@@ -227,6 +227,16 @@ alter table public.profiles add column if not exists is_ultimate boolean not nul
 -- (ancienne fonction d'achat simulé, supprimée)
 drop function if exists public.buy_ultimate_simulated();
 
+-- ─── Accès de l'appli aux tables ──────────────────────────────────────
+-- Donnés explicitement (les nouveaux projets Supabase ne les donnent plus tout seuls).
+-- Les règles RLS plus haut décident ensuite de ce que chacun peut lire ou modifier.
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles to authenticated;
+grant select, insert, delete on public.posts to authenticated;
+grant select, insert, delete on public.likes to authenticated;
+grant select, insert, delete on public.friendships to authenticated;
+revoke all on public.friend_codes from anon, authenticated; -- seulement via les fonctions du QR code
+
 -- ─── Admin ─────────────────────────────────────────────────────────────
 -- Aucun mot de passe ici : l'admin est reconnu par son email, une fois cet email CONFIRMÉ
 -- (sinon n'importe qui pourrait créer un compte avec ton adresse sans y avoir accès).
