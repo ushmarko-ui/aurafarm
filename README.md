@@ -1,9 +1,9 @@
 # AuraFarm — farm ton lore
 
-**🌐 Site en ligne : [ushmarko-ui.github.io/aurafarm](https://ushmarko-ui.github.io/aurafarm/)**
+**🌐 Site en ligne : [aura-farm.club](https://aura-farm.club)** (aussi sur [aurafarm-c0ef.netlify.app](https://aurafarm-c0ef.netlify.app))
 · Code : [github.com/ushmarko-ui/aurafarm](https://github.com/ushmarko-ui/aurafarm)
 
-Le site se met à jour tout seul à chaque `git push` (environ 2 minutes, suivi dans l'onglet **Actions** du dépôt).
+Hébergé sur **Netlify** (réglages dans [netlify.toml](netlify.toml)) : le site se met à jour tout seul à chaque `git push`, en 1 à 2 minutes.
 
 Appli Expo (SDK 58). Fonctionne sur iPhone, Android et navigateur web.
 
