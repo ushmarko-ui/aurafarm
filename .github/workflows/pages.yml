@@ -1,5 +1,5 @@
-# Met le site en ligne sur GitHub Pages à chaque push sur main.
-# Adresse : https://<compte>.github.io/<dépôt>/
+# Met le site en ligne sur GitHub Pages à chaque push sur main (gratuit, sans limite de mises en ligne).
+# Adresse : https://aura-farm.club (domaine personnalisé réglé dans Settings > Pages).
 # Les clés Supabase se règlent dans le dépôt : Settings > Secrets and variables > Actions > Variables
 # (EXPO_PUBLIC_SUPABASE_URL et EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY). Sans elles, le site affiche « Configuration manquante ».
 name: Site GitHub Pages
@@ -31,9 +31,10 @@ jobs:
       - name: Export web
         run: npx expo export --platform web --output-dir dist
         env:
-          EXPO_BASE_URL: /${{ github.event.repository.name }}
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      # liens directs vers une page de l'appli : GitHub renvoie 404.html, qui est l'appli elle-même
+      - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
