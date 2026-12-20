@@ -34,6 +34,9 @@ function rawError(e) {
   if (/email not confirmed/i.test(m)) return "Ton email n'est pas encore confirmé. Ouvre le lien reçu par email, puis reconnecte-toi.";
   if (/already registered|already been registered/i.test(m)) return 'Un compte existe déjà avec cet email. Connecte-toi.';
   if (/password|weak/i.test(m) && /(at least|short|characters|contain|weak)/i.test(m)) return 'Mot de passe trop faible : 12 caractères minimum, avec une minuscule, une majuscule, un chiffre et un symbole.';
+  // le service d'emails gratuit de Supabase n'envoie que quelques emails par heure pour tout le site
+  if (/email rate limit|over_email_send_rate_limit/i.test(m)) return 'Trop d’emails de confirmation envoyés cette heure-ci. Réessaie dans un moment, ou utilise « Continuer avec Google ».';
+  if (/only request this after/i.test(m)) return 'Attends quelques secondes avant de redemander un email.';
   if (/rate limit|too many/i.test(m)) return "Trop de tentatives d'affilée. Réessaie dans quelques minutes.";
   if (/invalid.*email|email.*invalid/i.test(m)) return "Cette adresse email n'est pas valide.";
   if (/network|fetch/i.test(m)) return 'Pas de connexion au serveur. Vérifie ton internet.';
