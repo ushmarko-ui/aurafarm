@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, Pressable, TextInput, StyleSheet, ActivityIndicator, Modal, KeyboardAvoidingView, Platform } from 'react-native';
-import { MaterialCommunityIcons as Icon, Ionicons } from '@expo/vector-icons';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import Svg, { Path, Rect } from 'react-native-svg';
 import QRCode from 'qrcode/lib/core/qrcode';
 import { themedStyles, FONT } from './theme';
 import { titleFor } from './data';
-import { useStore, PASSWORD_RULES, passwordOk, normalizePhone } from './store';
+import { useStore, PASSWORD_RULES, passwordOk } from './store';
 import { t, num } from './i18n';
 import { Avatar, Glass, GlassButton, ScreenTitle, ULTIMATE_GOLD } from './components';
 import { LegalLinks } from './legal';
@@ -393,25 +393,15 @@ export function AuthScreen({ top }) {
   const [err, setErr] = useState(null);
   const [sent, setSent] = useState(false); // email de confirmation envoyé
   const [info, setInfo] = useState(null);
-  const [providerBusy, setProviderBusy] = useState(null); // google | apple | discord
-  const [method, setMethod] = useState('email'); // email | phone
-  const [phone, setPhone] = useState('');
-  const [phoneSent, setPhoneSent] = useState(null); // numéro normalisé auquel le code a été envoyé
-  const [code, setCode] = useState('');
+  const [googleBusy, setGoogleBusy] = useState(false);
 
-  const profileOk = mode === 'signin' || username.trim().length >= 3;
-  const valid = method === 'email'
-    ? /\S+@\S+\.\S+/.test(email) && (mode === 'signin' ? password.length > 0 : passwordOk(password) && profileOk)
-    : phoneSent ? /^\d{6}$/.test(code.trim()) : !!normalizePhone(phone) && profileOk;
+  const valid = /\S+@\S+\.\S+/.test(email) && (mode === 'signin' ? password.length > 0 : passwordOk(password) && username.trim().length >= 3);
 
   const submit = async () => {
     if (!valid || busy) return;
     setBusy(true); setErr(null); setInfo(null);
     try {
-      if (method === 'phone') {
-        if (phoneSent) await store.verifyPhoneCode(phoneSent, code);
-        else setPhoneSent(await store.sendPhoneCode(phone, mode === 'signup' ? { username, name } : null));
-      } else if (mode === 'signin') await store.signIn(email, password);
+      if (mode === 'signin') await store.signIn(email, password);
       else {
         const r = await store.signUp({ email, password, username, name });
         if (r.needsConfirm) setSent(true);
@@ -420,16 +410,11 @@ export function AuthScreen({ top }) {
     setBusy(false);
   };
 
-  const withProvider = async (provider) => {
+  const google = async () => {
     setErr(null);
-    setProviderBusy(provider);
-    try { await store.signInWithProvider(provider); } catch (e) { setErr(e.message); }
-    setProviderBusy(null);
-  };
-
-  const resendSms = async () => {
-    setErr(null); setInfo(null);
-    try { await store.sendPhoneCode(phoneSent, null); setInfo(t('Nouveau code envoyé.')); } catch (e) { setErr(e.message); }
+    setGoogleBusy(true);
+    try { await store.signInWithGoogle(); } catch (e) { setErr(e.message); }
+    setGoogleBusy(false);
   };
 
   const resend = async () => {
@@ -462,49 +447,13 @@ export function AuthScreen({ top }) {
               ))}
             </Glass>
 
-            <GoogleButton busy={providerBusy === 'google'} onPress={() => withProvider('google')} label={mode === 'signin' ? t('Continuer avec Google') : t('Créer un compte avec Google')} />
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-              <ProviderButton label="Apple" icon="logo-apple" bg="#000000" fg="#FFFFFF" busy={providerBusy === 'apple'} onPress={() => withProvider('apple')} />
-              <ProviderButton label="Discord" icon="logo-discord" bg="#5865F2" fg="#FFFFFF" busy={providerBusy === 'discord'} onPress={() => withProvider('discord')} />
-            </View>
+            <GoogleButton busy={googleBusy} onPress={google} label={mode === 'signin' ? t('Continuer avec Google') : t('Créer un compte avec Google')} />
             <View style={st.orRow}>
               <View style={st.orLine} />
-              <Text style={st.orText}>{t('ou avec')}</Text>
+              <Text style={st.orText}>{t('ou avec ton email')}</Text>
               <View style={st.orLine} />
             </View>
 
-            <Glass radius={999} blur={false} style={st.segment}>
-              {[['email', t('Email'), 'email-outline'], ['phone', t('Téléphone'), 'cellphone']].map(([m, label, icon]) => (
-                <Pressable key={m} onPress={() => { setMethod(m); setErr(null); setInfo(null); }} style={[st.seg, method === m && st.segOn, { flexDirection: 'row', justifyContent: 'center' }]} accessibilityRole="tab" accessibilityState={{ selected: method === m }}>
-                  <Icon name={icon} size={15} color={method === m ? C.text : C.sub} />
-                  <Text style={{ color: method === m ? C.text : C.sub, fontWeight: method === m ? '700' : '600', marginLeft: 6 }}>{label}</Text>
-                </Pressable>
-              ))}
-            </Glass>
-
-            {method === 'phone' ? (
-              phoneSent ? (
-                <>
-                  <Text style={[st.sub, { marginTop: 14, textAlign: 'center' }]}>{t('Code envoyé par SMS au {phone}.', { phone: phoneSent })}</Text>
-                  <Field label={t('Code reçu')} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoComplete="sms-otp" textContentType="oneTimeCode" placeholder="123456" maxLength={6} onSubmitEditing={submit} />
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 }}>
-                    <Pressable onPress={() => { setPhoneSent(null); setCode(''); setErr(null); setInfo(null); }} hitSlop={8}><Text style={{ color: C.sub, fontWeight: '600' }}>{t('Changer de numéro')}</Text></Pressable>
-                    <Pressable onPress={resendSms} hitSlop={8}><Text style={{ color: C.sub, fontWeight: '600' }}>{t('Renvoyer le code')}</Text></Pressable>
-                  </View>
-                  {!!info && <Text style={{ color: C.aura, marginTop: 10, fontWeight: '600', textAlign: 'center' }}>{info}</Text>}
-                </>
-              ) : (
-                <>
-                  <Field label={t('Numéro de téléphone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="06 12 34 56 78" hint={t('Hors de France, commence par l’indicatif : +32, +41, +1…')} onSubmitEditing={submit} />
-                  {mode === 'signup' && (
-                    <>
-                      <Field label={t('Pseudo')} value={username} onChangeText={(v) => setUsername(v.toLowerCase().replace(/[^a-z0-9._]/g, ''))} placeholder="ex : kai.wingsuit" maxLength={20} hint={t('Tes amis te trouvent avec. Lettres, chiffres, point, tiret bas.')} />
-                      <Field label={t('Prénom ou surnom')} value={name} onChangeText={setName} autoCapitalize="words" placeholder="Kai" maxLength={30} />
-                    </>
-                  )}
-                </>
-              )
-            ) : (<>
             <Field label={t('Email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" placeholder="toi@exemple.com" />
             <Field label={t('Mot de passe')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} textContentType={mode === 'signin' ? 'password' : 'newPassword'} placeholder={mode === 'signin' ? '' : t('12 caractères, majuscule, chiffre, symbole')} onSubmitEditing={submit} />
             {mode === 'signup' && <PasswordChecklist password={password} />}
@@ -514,10 +463,9 @@ export function AuthScreen({ top }) {
                 <Field label={t('Prénom ou surnom')} value={name} onChangeText={setName} autoCapitalize="words" placeholder="Kai" maxLength={30} />
               </>
             )}
-            </>)}
 
             {!!err && <Text style={{ color: C.danger, marginTop: 14, fontWeight: '600', textAlign: 'center' }}>{err}</Text>}
-            <GlassButton label={method === 'phone' ? (phoneSent ? t('Valider le code') : t('Recevoir le code par SMS')) : mode === 'signin' ? t('Se connecter') : t('Créer mon compte')} loading={busy} disabled={!valid || busy} onPress={submit} style={{ marginTop: 18 }} />
+            <GlassButton label={mode === 'signin' ? t('Se connecter') : t('Créer mon compte')} loading={busy} disabled={!valid || busy} onPress={submit} style={{ marginTop: 18 }} />
           </Glass>
         )}
 
@@ -536,22 +484,6 @@ function GoogleButton({ label, busy, onPress }) {
           <>
             <GoogleG size={20} />
             <Text style={{ color: '#1F1F1F', fontWeight: '700', fontSize: 15, marginLeft: 10 }}>{label}</Text>
-          </>
-        )}
-      </View>
-    </Pressable>
-  );
-}
-
-// Apple et Discord : boutons aux couleurs de chaque service, côte à côte
-function ProviderButton({ label, icon, bg, fg, busy, onPress }) {
-  return (
-    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityLabel={t('Continuer avec {service}', { service: label })} style={{ flex: 1 }}>
-      <View style={{ height: 50, borderRadius: 18, backgroundColor: bg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' }}>
-        {busy ? <ActivityIndicator color={fg} /> : (
-          <>
-            <Ionicons name={icon} size={20} color={fg} />
-            <Text style={{ color: fg, fontWeight: '700', fontSize: 15, marginLeft: 8 }}>{label}</Text>
           </>
         )}
       </View>

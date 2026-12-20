@@ -35,9 +35,6 @@ function rawError(e) {
   if (/rate limit|too many/i.test(m)) return "Trop de tentatives d'affilée. Réessaie dans quelques minutes.";
   if (/invalid.*email|email.*invalid/i.test(m)) return "Cette adresse email n'est pas valide.";
   if (/network|fetch/i.test(m)) return 'Pas de connexion au serveur. Vérifie ton internet.';
-  if (/provider is not enabled|unsupported provider|unsupported phone provider|phone.*(disabled|not enabled)|signups not allowed for otp/i.test(m)) return 'Ce mode de connexion n’est pas encore activé.';
-  if (/token has expired|otp.*(expired|invalid)|invalid.*otp/i.test(m)) return 'Code incorrect ou expiré. Redemande un code.';
-  if (/invalid.*phone|phone.*invalid/i.test(m)) return "Ce numéro de téléphone n'est pas valide.";
   if (/database error saving new user/i.test(m)) return 'Ce pseudo vient d’être pris. Choisis-en un autre.';
   return m || 'Une erreur est survenue.';
 }
@@ -51,14 +48,6 @@ function suggest(world, friendIds, incoming, outgoing) {
 }
 
 export const USERNAME_RE = /^[a-z0-9._]{3,20}$/;
-
-// numéro au format international (+33612345678). Un numéro français écrit 06 12 34 56 78 est accepté.
-export function normalizePhone(raw) {
-  let p = (raw || '').replace(/[\s.\-()]/g, '');
-  if (p.startsWith('00')) p = '+' + p.slice(2);
-  if (/^0[1-9]\d{8}$/.test(p)) p = '+33' + p.slice(1);
-  return /^\+[1-9]\d{7,14}$/.test(p) ? p : null;
-}
 
 // Règle des mots de passe à l'inscription (à régler pareil dans Supabase, voir README) :
 // 12 caractères minimum, avec des lettres, au moins un chiffre et au moins un symbole.
@@ -183,17 +172,17 @@ function useOnlineStore() {
     return { needsConfirm: !d.session };
   };
 
-  // Connexion avec Google, Apple ou Discord (crée le compte au premier passage).
-  // Site : la page part chez le service choisi et revient connectée.
-  // Téléphone : le service s'ouvre dans le navigateur de l'appli, puis revient sur aurafarm://auth-callback.
-  const signInWithProvider = async (provider) => {
+  // Connexion avec Google (crée le compte au premier passage).
+  // Site : la page part chez Google et revient connectée.
+  // Téléphone : Google s'ouvre dans le navigateur de l'appli, puis revient sur aurafarm://auth-callback.
+  const signInWithGoogle = async () => {
     if (Platform.OS === 'web') {
-      const { error: e } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin + window.location.pathname } });
+      const { error: e } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + window.location.pathname } });
       if (e) throw new Error(frError(e));
       return;
     }
     const redirectTo = Linking.createURL('auth-callback');
-    const { data: d, error: e } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo, skipBrowserRedirect: true } });
+    const { data: d, error: e } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true } });
     if (e) throw new Error(frError(e));
     const res = await WebBrowser.openAuthSessionAsync(d.url, redirectTo);
     if (res.type !== 'success') return; // fenêtre fermée : on ne fait rien
@@ -212,30 +201,7 @@ function useOnlineStore() {
     } else if (params.access_token && params.refresh_token) {
       const { error: e2 } = await supabase.auth.setSession({ access_token: params.access_token, refresh_token: params.refresh_token });
       if (e2) throw new Error(frError(e2));
-    } else throw new Error(t('La connexion n’a pas abouti. Réessaie.'));
-  };
-
-  // Connexion par téléphone : un code à 6 chiffres arrive par SMS (le compte est créé au premier code).
-  // À l'inscription, le pseudo et le nom choisis sont envoyés avec la demande de code.
-  const sendPhoneCode = async (phone, profile) => {
-    const p = normalizePhone(phone);
-    if (!p) throw new Error(t("Ce numéro de téléphone n'est pas valide."));
-    let data;
-    if (profile) {
-      const u = profile.username.trim().toLowerCase();
-      if (!USERNAME_RE.test(u)) throw new Error(t('Pseudo : 3 à 20 caractères, lettres minuscules, chiffres, point ou tiret bas.'));
-      const { data: free, error: e1 } = await supabase.rpc('username_available', { u });
-      if (e1) throw new Error(frError(e1));
-      if (!free) throw new Error(t('Ce pseudo est déjà pris. Choisis-en un autre.'));
-      data = { username: u, name: profile.name.trim() || u };
-    }
-    const { error: e } = await supabase.auth.signInWithOtp({ phone: p, options: data ? { data } : undefined });
-    if (e) throw new Error(frError(e));
-    return p;
-  };
-  const verifyPhoneCode = async (phone, code) => {
-    const { error: e } = await supabase.auth.verifyOtp({ phone, token: code.trim(), type: 'sms' });
-    if (e) throw new Error(frError(e));
+    } else throw new Error(t('La connexion avec Google n’a pas abouti. Réessaie.'));
   };
 
   const resendConfirm = async (email) => {
@@ -338,7 +304,7 @@ function useOnlineStore() {
   };
   return {
     status, error, refreshing, ...derived, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
-    refresh, signIn, signUp, signInWithProvider, sendPhoneCode, verifyPhoneCode, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
+    refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };
 }
