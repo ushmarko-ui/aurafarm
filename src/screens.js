@@ -209,7 +209,7 @@ export function BadgesScreen({ top, myPosts }) {
 }
 
 // ════════════════════════ LORE (profil) ════════════════════════
-export function LoreScreen({ top, onOpenShop, onLang }) {
+export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
   const { C, auraAlpha, glow, st } = useThemed();
   const { me, people, friendIds, posts, setPhoto, signOut } = useStore();
   const myAura = me.aura;
@@ -362,7 +362,13 @@ export function LoreScreen({ top, onOpenShop, onLang }) {
           })}
         </View>
 
-        <Pressable onPress={signOut} style={{ marginTop: 34, alignSelf: 'center' }} hitSlop={10} accessibilityRole="button">
+        {!!onTutorial && (
+          <Pressable onPress={onTutorial} style={{ marginTop: 28, alignSelf: 'center', flexDirection: 'row', alignItems: 'center' }} hitSlop={10} accessibilityRole="button">
+            <Icon name="help-circle-outline" size={16} color={C.sub} />
+            <Text style={{ color: C.sub, fontWeight: '600', marginLeft: 6 }}>{t('Revoir le tuto')}</Text>
+          </Pressable>
+        )}
+        <Pressable onPress={signOut} style={{ marginTop: 18, alignSelf: 'center' }} hitSlop={10} accessibilityRole="button">
           <Glass radius={999} interactive style={[st.tierPill, { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 10 }]}>
             <Icon name="logout" size={16} color={C.sub} />
             <Text style={{ color: C.sub, fontWeight: '600', marginLeft: 8 }}>{t('Se déconnecter')}</Text>

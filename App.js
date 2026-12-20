@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { AuraBackdrop } from './src/scenes';
 import { FeedScreen, RankScreen, BadgesScreen, LoreScreen, PostScreen, ShopScreen } from './src/screens';
 import { FriendsScreen, AuthScreen } from './src/social';
 import { LeftPanel, RightPanel } from './src/desktop';
+import { Onboarding, tutorialSeen } from './src/onboarding';
 
 function Main({ onLang }) {
   const insets = useSafeAreaInsets();
@@ -25,6 +26,9 @@ function Main({ onLang }) {
   // décor animé derrière l'appli
   const [decorId, setDecorId] = useState('montagne');
   const [ownedDecors, setOwnedDecors] = useState(['montagne']);
+  // tuto de la première ouverture (null tant qu'on ne sait pas s'il a déjà été vu)
+  const [showTuto, setShowTuto] = useState(null);
+  useEffect(() => { tutorialSeen().then((seen) => setShowTuto(!seen)); }, []);
 
   const myPosts = useMemo(() => store.posts.filter((p) => p.user === ME_ID), [store.posts]);
 
@@ -37,7 +41,7 @@ function Main({ onLang }) {
 
   const top = insets.top;
   const fullScreen = tab === 'post' || tab === 'shop';
-  const signedIn = store.status === 'ready';
+  const signedIn = showTuto === false && store.status === 'ready';
 
   return (
     <StoreContext.Provider value={store}>
@@ -46,10 +50,11 @@ function Main({ onLang }) {
         <StatusBar style="light" />
         <AuraBackdrop scene={decorId} />
         <ThemeParticles />
-        {store.status === 'loading' && (
+        {showTuto && <Onboarding top={top} bottom={insets.bottom} onDone={() => setShowTuto(false)} />}
+        {!showTuto && (store.status === 'loading' || showTuto === null) && (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#F6D58E" size="large" /></View>
         )}
-        {store.status === 'signedOut' && (
+        {showTuto === false && store.status === 'signedOut' && (
           <View style={{ flex: 1, alignItems: 'center' }}>
             <View style={{ flex: 1, width: '100%', maxWidth: 460 }}><AuthScreen top={top} /></View>
           </View>
@@ -63,7 +68,7 @@ function Main({ onLang }) {
               {tab === 'rank' && <RankScreen top={top} />}
               {tab === 'friends' && <FriendsScreen top={top} />}
               {tab === 'badges' && <BadgesScreen top={top} myPosts={myPosts} />}
-              {tab === 'lore' && <LoreScreen top={top} onOpenShop={() => setTab('shop')} onLang={onLang} />}
+              {tab === 'lore' && <LoreScreen top={top} onOpenShop={() => setTab('shop')} onLang={onLang} onTutorial={() => setShowTuto(true)} />}
               {tab === 'post' && <PostScreen top={top} onPublish={onPublish} onCancel={() => setTab('feed')} />}
               {tab === 'shop' && (
                 <ShopScreen top={top} bottom={insets.bottom} themeId={themeId} decorId={decorId}
