@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, useWindowDimensions } from 'react-native';
+import { View, Text, Platform, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeContext, themeById } from './src/theme';
 import { ThemeParticles } from './src/particles';
 import { useFonts, Unbounded_500Medium, Unbounded_700Bold, Unbounded_800ExtraBold } from '@expo-google-fonts/unbounded';
-import { StoreContext, useBackend, ME_ID, ONLINE } from './src/store';
+import { StoreContext, useBackend, ME_ID, ONLINE, PENDING_BUY_KEY } from './src/store';
 import { setLang, t } from './src/i18n';
 import { TabBar } from './src/components';
 import { AuraBackdrop } from './src/scenes';
@@ -42,13 +42,36 @@ function Main({ onLang }) {
 
   const onPublish = (post) => store.publish(post);
 
+  const equipLocal = (patch) => {
+    setEquip((e) => {
+      const next = { ...e, ...patch };
+      AsyncStorage.setItem(EQUIP_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  };
   const onEquip = (kind, id) => {
     // cadre, pseudo, bannière : gardés sur le profil (visibles par tous)
     if (kind === 'frame' || kind === 'name' || kind === 'banner') { store.equipCosmetic(kind, id); return; }
-    const next = { ...equip, [kind === 'decor' ? 'decor' : 'theme']: id };
-    setEquip(next);
-    AsyncStorage.setItem(EQUIP_KEY, JSON.stringify(next)).catch(() => {});
+    equipLocal({ [kind === 'decor' ? 'decor' : 'theme']: id });
   };
+
+  // retour de Stripe : dès que l'achat est confirmé, on l'équipe tout de suite pour qu'il se voie
+  // (Pack Légende : l'aura et le décor Aurore boréale)
+  const bought = store.boughtItems || [];
+  useEffect(() => {
+    if (Platform.OS !== 'web' || store.status !== 'ready') return;
+    let pending = null;
+    try { pending = window.localStorage.getItem(PENDING_BUY_KEY); } catch { return; }
+    if (!pending) return;
+    if (store.purchaseReturn === 'annule') { try { window.localStorage.removeItem(PENDING_BUY_KEY); } catch { /* rien */ } return; }
+    if (!bought.includes(pending)) return; // Stripe n'a pas encore prévenu le serveur
+    try { window.localStorage.removeItem(PENDING_BUY_KEY); } catch { /* rien */ }
+    const [kind, id] = pending.split(':');
+    if (pending === 'pack') equipLocal({ theme: 'aurore', decor: 'aurore' });
+    else if (kind === 'theme' || kind === 'decor') equipLocal({ [kind]: id });
+    else if (kind === 'frame' || kind === 'name' || kind === 'banner') store.equipCosmetic(kind, id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.status, store.purchaseReturn, bought.join('|')]);
 
   // le thème équipé est aussi gardé sur le profil, pour que les autres le voient
   const serverTheme = store.me?.theme;

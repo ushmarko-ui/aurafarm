@@ -59,6 +59,9 @@ function removePhotos(urls) {
   return paths.length ? supabase.storage.from('photos').remove(paths) : Promise.resolve();
 }
 
+// l'objet en cours de paiement chez Stripe
+export const PENDING_BUY_KEY = 'aurafarm.achatEnCours';
+
 // limite atteinte : dans combien de temps on pourra reposter
 const limitMsg = (nextAt) => {
   const ms = Math.max(0, (nextAt || Date.now()) - Date.now());
@@ -260,7 +263,7 @@ function useOnlineStore() {
       .filter((v) => people[v.viewer])
       .map((v) => ({ person: people[v.viewer], at: new Date(v.viewed_at).getTime() }));
 
-    return { notifications, profileViewers, posts, people, me, friendIds, incoming, outgoing, world, suggestions: suggest(world, friendIds, incoming, outgoing), ownedThemes, ownedDecors, ownedFrames, ownedNames, ownedBanners, packOwned: pack };
+    return { notifications, profileViewers, posts, people, me, friendIds, incoming, outgoing, world, suggestions: suggest(world, friendIds, incoming, outgoing), ownedThemes, ownedDecors, ownedFrames, ownedNames, ownedBanners, packOwned: pack, boughtItems: data.purchases.map((p) => p.item) };
   }, [data, uid]);
 
   // ─── actions ───
@@ -324,6 +327,8 @@ function useOnlineStore() {
       try { msg = (await e.context.json()).error; } catch { /* réponse illisible */ }
       throw new Error(msg ? t(msg) : t('Le paiement n’a pas pu démarrer. Réessaie.'));
     }
+    // retenu pour l'équiper tout seul au retour, dès que Stripe a confirmé le paiement (voir App.js)
+    try { window.localStorage.setItem(PENDING_BUY_KEY, item); } catch { /* stockage indisponible */ }
     window.location.assign(d.url);
   };
 
