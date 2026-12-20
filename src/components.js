@@ -217,7 +217,7 @@ function PostArt({ post }) {
         <Image source={{ uri: post.photo }} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.8)']} style={StyleSheet.absoluteFill} />
         <CatTag cat={cat} />
-        <ArtLabel cat={cat} title={post.title} place={post.place} />
+        <ArtLabel cat={cat} title={post.title} place={post.place} verified={post.verified} />
       </View>
     );
   }
@@ -230,19 +230,19 @@ function PostArt({ post }) {
         </Halo>
       </View>
       <CatTag cat={cat} />
-      <ArtLabel cat={cat} title={post.title} place={post.place} />
+      <ArtLabel cat={cat} title={post.title} place={post.place} verified={post.verified} />
     </View>
   );
 }
 
-function ArtLabel({ cat, title, place }) {
+function ArtLabel({ cat, title, place, verified }) {
   const { C } = useThemed();
   return (
     <View style={{ position: 'absolute', left: 16, bottom: 14, right: 16 }}>
       <Text style={{ color: C.text, fontSize: 18, fontFamily: FONT.display, lineHeight: 24 }}>{title || t(cat.label)}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
-        <Icon name="map-marker-check" size={14} color={C.sub} />
-        <Text style={{ color: C.sub, marginLeft: 4, fontWeight: '600' }}>{t('{place}, position vérifiée', { place })}</Text>
+        <Icon name={verified ? 'map-marker-check' : 'map-marker-outline'} size={14} color={C.sub} />
+        <Text style={{ color: C.sub, marginLeft: 4, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>{verified ? t('{place}, position vérifiée', { place }) : place}</Text>
       </View>
     </View>
   );

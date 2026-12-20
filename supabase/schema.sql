@@ -319,3 +319,7 @@ grant select on public.purchases to authenticated;
 grant usage on schema public to service_role;
 grant select, insert, update on public.purchases to service_role;
 grant select, update on public.profiles to service_role;
+
+-- ─── Lieu des posts ───────────────────────────────────────────────────
+-- true : position GPS ou lieu enregistré dans la photo. false : lieu choisi à la main.
+alter table public.posts add column if not exists loc_verified boolean not null default true;

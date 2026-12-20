@@ -126,6 +126,7 @@ function useOnlineStore() {
       return {
         id: p.id, user: mapId(p.user_id), cat: p.cat, title: p.title, caption: p.caption, place: p.place,
         coords: p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null,
+        verified: p.lat != null && p.loc_verified !== false,
         photo: p.photo_url, mine: p.user_id === uid, date: new Date(p.created_at).getTime(),
         likes, weightedLikes: likers.reduce((s, u) => s + likeWeight(baseAura[u] || 0), 0),
         views: Math.max(10, likes), // pas de compteur de vues : 10 likes de poids plein = bonus maximal
@@ -235,9 +236,16 @@ function useOnlineStore() {
 
   const signOut = () => supabase.auth.signOut();
 
-  const publish = async ({ cat, title, photo, place, coords, caption }) => {
+  // verified : position GPS ou lieu enregistré dans la photo (false si choisi à la main)
+  const publish = async ({ cat, title, photo, place, coords, verified, caption }) => {
     const photo_url = await uploadPhoto(uid, photo, 'exploit');
-    const { error: e } = await supabase.from('posts').insert({ cat, title, caption, place, lat: coords?.lat ?? null, lng: coords?.lng ?? null, photo_url });
+    const row = { cat, title, caption, place, lat: coords?.lat ?? null, lng: coords?.lng ?? null, photo_url, loc_verified: !!verified };
+    let { error: e } = await supabase.from('posts').insert(row);
+    if (e && /loc_verified/.test(e.message)) {
+      // base pas encore mise à jour (colonne absente) : on publie quand même, sans l'info
+      delete row.loc_verified;
+      ({ error: e } = await supabase.from('posts').insert(row));
+    }
     if (e) throw new Error(frError(e));
     await load();
   };

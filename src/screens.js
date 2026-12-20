@@ -10,6 +10,7 @@ import { CATEGORIES, catById, computeAura, titleFor, nextTitle, TITLES, exploitI
 import { useStore, ME_ID } from './store';
 import { t, num, dayParts, LANGS, getLang } from './i18n';
 import { SouvenirMap } from './souvenirs';
+import { searchPlaces, placeName } from './places';
 import { Segmented, MorphButton } from './fx';
 import { Avatar, AuraChip, ScreenTitle, PostCard, Halo, Glass, GlassButton, ULTIMATE_GOLD, UltimateBadge } from './components';
 const useThemed = themedStyles((t) => makeStyles(t));
@@ -398,7 +399,9 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
   const [manualCat, setManualCat] = useState(null); // type choisi à la main si la détection se trompe
   const [picking, setPicking] = useState(false);
   const [photo, setPhoto] = useState(null);
-  const [loc, setLoc] = useState(null); // { status: 'loading' | 'ok' | 'error', place }
+  // lieu : { status: 'loading' | 'ok' | 'error', place, coords, source: 'gps' | 'photo' | 'manual' }
+  const [loc, setLoc] = useState(null);
+  const [choosingPlace, setChoosingPlace] = useState(false);
   const [caption, setCaption] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -410,7 +413,7 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
     const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [4, 3] });
     if (!res.canceled && res.assets?.length) {
       setPhoto(res.assets[0].uri);
-      checkLocation();
+      if (loc?.source !== 'manual') checkLocation();
     }
   };
 
@@ -421,17 +424,12 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
     if (res.canceled || !res.assets?.length) return;
     const a = res.assets[0];
     setPhoto(a.uri);
+    if (loc?.source === 'manual') return; // lieu déjà choisi à la main : on le garde
     const gps = exifGps(a.exif);
     if (!gps) return checkLocation();
     setLoc({ status: 'loading' });
-    let place = `${gps.lat.toFixed(3)}, ${gps.lng.toFixed(3)}`;
-    if (Platform.OS !== 'web') {
-      try {
-        const [g] = await Location.reverseGeocodeAsync({ latitude: gps.lat, longitude: gps.lng });
-        if (g) place = g.city || g.subregion || g.region || place;
-      } catch {}
-    }
-    setLoc({ status: 'ok', place, coords: gps, fromPhoto: true });
+    const place = await cityOf(gps.lat, gps.lng);
+    setLoc({ status: 'ok', place, coords: gps, source: 'photo' });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   };
 
@@ -441,18 +439,19 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (!perm.granted) throw new Error('denied');
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      let place = `${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`;
-      try {
-        const [g] = await Location.reverseGeocodeAsync(pos.coords);
-        if (g) place = g.city || g.subregion || g.region || place;
-      } catch {}
-      setLoc({ status: 'ok', place, coords: { lat: pos.coords.latitude, lng: pos.coords.longitude } });
+      const place = await cityOf(pos.coords.latitude, pos.coords.longitude);
+      setLoc({ status: 'ok', place, coords: { lat: pos.coords.latitude, lng: pos.coords.longitude }, source: 'gps' });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {
-      // navigateur sans GPS (ou refusé) : pas de coordonnées, la position est marquée « non vérifiée »
-      if (Platform.OS === 'web') return setLoc({ status: 'ok', place: t('Position non vérifiée (navigateur)'), coords: null });
+      // GPS refusé ou introuvable : on peut toujours choisir le lieu à la main
       setLoc({ status: 'error', msg: e.message === 'denied' ? t('Localisation refusée') : t('Position introuvable') });
     }
+  };
+
+  const choosePlace = (p) => {
+    setLoc({ status: 'ok', place: p.place, coords: p.coords, source: 'manual' });
+    setChoosingPlace(false);
+    Haptics.selectionAsync().catch(() => {});
   };
 
   const cat = title.trim() ? manualCat || guessCategory(title) : null; // le barème vient du texte, sauf correction à la main
@@ -464,7 +463,7 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
     setSending(true);
     setErr(null);
     try {
-      await onPublish({ cat, title: title.trim(), photo, place: loc.place, coords: loc.coords, caption: caption.trim() });
+      await onPublish({ cat, title: title.trim(), photo, place: loc.place, coords: loc.coords, verified: loc.source !== 'manual' && !!loc.coords, caption: caption.trim() });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       // le bouton redevient vert « Publié » un instant avant de revenir au fil
       setSent(true);
@@ -553,27 +552,33 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
         </Glass>
         <Text style={[st.rowSub, { textAlign: 'right', marginTop: 6 }]}>{caption.length}/500</Text>
 
-        <Step n={4} label={t('Position vérifiée')} done={loc?.status === 'ok'} />
-        <Glass radius={20} style={st.locBox}>
-          {!loc && <Text style={st.rowSub}>{t('Se vérifie automatiquement après la photo.')}</Text>}
-          {loc?.status === 'loading' && <View style={{ flexDirection: 'row', alignItems: 'center' }}><ActivityIndicator color={C.aura} /><Text style={[st.rowSub, { marginLeft: 10 }]}>{t('Localisation en cours…')}</Text></View>}
-          {loc?.status === 'ok' && (
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Icon name="map-marker-check-outline" size={22} color={C.aura} />
-              <View style={{ marginLeft: 8, flexShrink: 1 }}>
-                <Text style={{ color: C.text, fontWeight: '700' }}>{loc.place}</Text>
-                {loc.fromPhoto && <Text style={st.rowSub}>{t('Lieu enregistré dans la photo')}</Text>}
+        <Step n={4} label={t('Le lieu')} done={loc?.status === 'ok'} />
+        {choosingPlace ? (
+          <PlacePicker onPick={choosePlace} onUseGps={() => { setChoosingPlace(false); checkLocation(); }} onCancel={() => setChoosingPlace(false)} />
+        ) : (
+          <Glass radius={20} style={st.locBox}>
+            {!loc && <Text style={st.rowSub}>{t('Se vérifie automatiquement après la photo.')}</Text>}
+            {loc?.status === 'loading' && <View style={{ flexDirection: 'row', alignItems: 'center' }}><ActivityIndicator color={C.aura} /><Text style={[st.rowSub, { marginLeft: 10 }]}>{t('Localisation en cours…')}</Text></View>}
+            {loc?.status === 'ok' && (
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Icon name={loc.source === 'manual' ? 'map-marker-outline' : 'map-marker-check-outline'} size={22} color={C.aura} />
+                <View style={{ marginLeft: 8, flexShrink: 1 }}>
+                  <Text style={{ color: C.text, fontWeight: '700' }}>{loc.place}</Text>
+                  <Text style={st.rowSub}>{loc.source === 'photo' ? t('Lieu enregistré dans la photo') : loc.source === 'manual' ? t('Lieu choisi à la main') : t('Position vérifiée')}</Text>
+                </View>
               </View>
-            </View>
-          )}
-          {loc?.status === 'error' && (
-            <Pressable onPress={checkLocation} style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Icon name="map-marker-alert-outline" size={22} color={C.danger} />
-              <Text style={{ color: C.danger, fontWeight: '700', marginLeft: 8 }}>{t('{msg}. Touche pour réessayer.', { msg: loc.msg })}</Text>
+            )}
+            {loc?.status === 'error' && (
+              <Pressable onPress={checkLocation} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Icon name="map-marker-alert-outline" size={22} color={C.danger} />
+                <Text style={{ color: C.danger, fontWeight: '700', marginLeft: 8, flexShrink: 1 }}>{t('{msg}. Touche pour réessayer.', { msg: loc.msg })}</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={() => setChoosingPlace(true)} hitSlop={8} accessibilityRole="button" style={{ marginTop: 12, alignSelf: 'flex-start' }}>
+              <Text style={{ color: C.aura, fontWeight: '700' }}>{loc?.status === 'ok' ? t('Changer le lieu') : t('Choisir le lieu moi-même')}</Text>
             </Pressable>
-          )}
-        </Glass>
-
+          </Glass>
+        )}
 
         <Glass radius={28} style={st.preview}>
           <View style={{ height: 150, alignItems: 'center', justifyContent: 'center' }}>
@@ -590,6 +595,63 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
         <MorphButton label={t('Farmer mon aura')} sendingLabel={t('Envoi…')} doneLabel={t('Publié')} state={sent ? 'done' : sending ? 'sending' : 'idle'} onPress={publish} disabled={!ready} style={{ marginTop: 10 }} />
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+// nom de la ville pour une position : le GPS du téléphone d'abord, sinon OpenStreetMap
+async function cityOf(lat, lng) {
+  if (Platform.OS !== 'web') {
+    try {
+      const [g] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+      const name = g && (g.city || g.subregion || g.region);
+      if (name) return name;
+    } catch {}
+  }
+  return (await placeName(lat, lng)) || `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+}
+
+// recherche d'un lieu à la main : une ville, une salle, un spot…
+function PlacePicker({ onPick, onUseGps, onCancel }) {
+  const { C, st } = useThemed();
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState(null); // null tant qu'on n'a pas cherché
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const search = async () => {
+    if (q.trim().length < 2 || busy) return;
+    setBusy(true);
+    setFailed(false);
+    try { setResults(await searchPlaces(q)); } catch { setFailed(true); } finally { setBusy(false); }
+  };
+  return (
+    <Glass radius={20} style={st.locBox}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <TextInput value={q} onChangeText={setQ} onSubmitEditing={search} returnKeyType="search" autoFocus
+          placeholder={t('Une ville, un spot, une salle…')} placeholderTextColor="rgba(238,236,231,0.42)"
+          style={[st.input, { flex: 1, paddingHorizontal: 0, paddingVertical: 8 }]} accessibilityLabel={t('Chercher un lieu')} />
+        <Pressable onPress={search} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Chercher')} style={{ marginLeft: 8 }}>
+          {busy ? <ActivityIndicator color={C.aura} /> : <Icon name="magnify" size={24} color={q.trim().length >= 2 ? C.aura : C.dim} />}
+        </Pressable>
+      </View>
+      {failed && <Text style={[st.rowSub, { marginTop: 10 }]}>{t('La recherche a échoué. Vérifie ta connexion et réessaie.')}</Text>}
+      {results && !results.length && <Text style={[st.rowSub, { marginTop: 10 }]}>{t('Aucun lieu trouvé. Essaie avec le nom de la ville.')}</Text>}
+      {results?.map((r) => (
+        <Pressable key={r.id} onPress={() => onPick(r)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.12)' }}>
+          <Icon name="map-marker-outline" size={20} color={C.sub} />
+          <Text style={{ color: C.text, marginLeft: 8, flexShrink: 1 }} numberOfLines={2}>{r.place}</Text>
+        </Pressable>
+      ))}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 }}>
+        <Pressable onPress={onUseGps} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Icon name="crosshairs-gps" size={16} color={C.aura} />
+          <Text style={{ color: C.aura, fontWeight: '700', marginLeft: 6 }}>{t('Utiliser ma position')}</Text>
+        </Pressable>
+        <Pressable onPress={onCancel} hitSlop={8} accessibilityRole="button">
+          <Text style={{ color: C.sub, fontWeight: '600' }}>{t('Annuler')}</Text>
+        </Pressable>
+      </View>
+      <Text style={[st.rowSub, { marginTop: 10, fontSize: 11 }]}>{t('Recherche : © les contributeurs OpenStreetMap')}</Text>
+    </Glass>
   );
 }
 
