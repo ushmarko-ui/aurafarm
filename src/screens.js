@@ -884,7 +884,7 @@ export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDe
     : sel.kind === 'boost' ? BOOST : cosmetic ? cosmetic.list.find((x) => x.id === sel.id) || cosmetic.list[0] : themeById(sel.id);
   const isOwned = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? ownedDecors.includes(sel.id)
     : sel.kind === 'boost' ? false : cosmetic ? owned[sel.kind].includes(sel.id) : ownedThemes.includes(sel.id);
-  const equipped = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? decorId === sel.id
+  const equipped = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned && themeId === 'aurore' && decorId === 'aurore' : sel.kind === 'decor' ? decorId === sel.id
     : sel.kind === 'boost' ? !!boostPost && boostPost.boostedUntil > Date.now()
       : cosmetic ? (me[cosmetic.field] || null) === sel.id : themeId === sel.id;
 
@@ -1173,7 +1173,7 @@ function ShopFooter({ bottom, item, kind, itemId, isOwned, equipped, onEquip, bo
     catch (e) { setErr(e.message); setPaying(false); }
   };
   const equippedLabel = {
-    ultimate: t('Tu es Aura Farmer Ultime'), pack: t('Pack possédé'), decor: t('Décor équipé'), frame: t('Cadre équipé'),
+    ultimate: t('Tu es Aura Farmer Ultime'), pack: t('Aurore boréale équipée'), decor: t('Décor équipé'), frame: t('Cadre équipé'),
     name: t('Pseudo équipé'), banner: t('Bannière équipée'), boost: boostedUntil ? t('À la une encore {n} h', { n: hoursLeft(boostedUntil) }) : '',
   }[kind] || t('Aura équipée');
   const itemName = t(item.name);
@@ -1183,7 +1183,7 @@ function ShopFooter({ bottom, item, kind, itemId, isOwned, equipped, onEquip, bo
         {equipped
           ? <GlassButton label={equippedLabel} ghost />
           : isOwned
-            ? <GlassButton label={item.price ? t('Équiper {item}', { item: itemName }) : t('Choisir « {item} »', { item: itemName })} onPress={onEquip} />
+            ? <GlassButton label={kind === 'pack' ? t('Équiper l’Aurore boréale (aura + décor)') : item.price ? t('Équiper {item}', { item: itemName }) : t('Choisir « {item} »', { item: itemName })} onPress={onEquip} />
             : CAN_BUY
               ? <GlassButton label={paying ? t('Ouverture du paiement…') : kind === 'boost' ? t('Booster 24 h · {price}', { price: formatPrice(item.price) }) : t('Acheter · {price}', { price: formatPrice(item.price) })} onPress={paying ? undefined : onBuy} loading={paying} />
               : <GlassButton label={t('Bientôt disponible · {price}', { price: formatPrice(item.price) })} ghost disabled />}

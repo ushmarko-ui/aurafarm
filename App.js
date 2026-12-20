@@ -52,6 +52,9 @@ function Main({ onLang }) {
   const onEquip = (kind, id) => {
     // cadre, pseudo, bannière : gardés sur le profil (visibles par tous)
     if (kind === 'frame' || kind === 'name' || kind === 'banner') { store.equipCosmetic(kind, id); return; }
+    // Pack Légende : met l'aura et le décor Aurore boréale (tous les autres sont dans leurs onglets)
+    if (kind === 'pack') { equipLocal({ theme: 'aurore', decor: 'aurore' }); return; }
+    if (kind === 'ultimate' || kind === 'boost') return;
     equipLocal({ [kind === 'decor' ? 'decor' : 'theme']: id });
   };
 
