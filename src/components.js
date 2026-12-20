@@ -6,7 +6,7 @@ import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { themedStyles, FONT } from './theme';
+import { themedStyles, FONT, ThemeContext, themeById } from './theme';
 import { catById, computeAura, titleFor, auraIntensity, exploitIntensity, timeAgo } from './data';
 import { useStore } from './store';
 import { t, num } from './i18n';
@@ -124,9 +124,11 @@ export function Avatar({ person, name, aura = 0, size = 40, halo = true, breathe
   const p = me ? store.me : person || {};
   const label = (p.name || name || '?').trim() || '?';
   const lvl = person || me ? p.aura || 0 : aura;
-  const ring = p.ultimate ? ULTIMATE_GOLD : auraIntensity(lvl) > 0.3 ? auraAlpha(0.7) : 'rgba(255,255,255,0.28)';
+  // l'anneau prend la couleur du thème équipé par la personne
+  const own = p.theme ? themeById(p.theme).auraAlpha : auraAlpha;
+  const ring = p.ultimate ? ULTIMATE_GOLD : p.theme && p.theme !== 'or' ? own(0.9) : auraIntensity(lvl) > 0.3 ? own(0.7) : 'rgba(255,255,255,0.28)';
   const disc = p.photo ? (
-    <Image source={{ uri: p.photo }} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: p.ultimate ? 2 : 1.5, borderColor: p.ultimate ? ULTIMATE_GOLD : auraAlpha(0.8) }} />
+    <Image source={{ uri: p.photo }} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: p.ultimate ? 2 : 1.5, borderColor: p.ultimate ? ULTIMATE_GOLD : own(0.8) }} />
   ) : (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: p.ultimate ? 2 : 1, borderColor: ring, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: C.text, fontWeight: '700', fontSize: size * 0.4 }}>{label[0].toUpperCase()}</Text>
@@ -315,7 +317,19 @@ function ReportMenu({ onPick, onClose }) {
   );
 }
 
-export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = false }) {
+// chaque post s'affiche à la couleur du thème équipé par son auteur (visible par tout le monde)
+export function PostCard(props) {
+  const { people } = useStore();
+  const theme = people[props.post.user]?.theme;
+  if (!theme) return <PostCardInner {...props} />;
+  return (
+    <ThemeContext.Provider value={themeById(theme)}>
+      <PostCardInner {...props} />
+    </ThemeContext.Provider>
+  );
+}
+
+function PostCardInner({ post, onLike, onDelete, onReport, onKeep, featured = false }) {
   const { C, st: s } = useThemed();
   const { people, openProfile } = useStore();
   const author = people[post.user] || { name: '?', handle: '', aura: 0 };

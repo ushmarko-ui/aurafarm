@@ -85,7 +85,7 @@ function useOnlineStore() {
 
   const load = useCallback(async () => {
     const [pr0, po, li, fr, pu, re, pv, cm] = await Promise.all([
-      supabase.from('profiles').select('id, username, name, avatar_url, bio, is_ultimate, is_admin'),
+      supabase.from('profiles').select('id, username, name, avatar_url, bio, theme, is_ultimate, is_admin'),
       supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('likes').select('post_id, user_id, created_at'),
       supabase.from('friendships').select('requester, addressee, status'),
@@ -94,8 +94,8 @@ function useOnlineStore() {
       supabase.from('profile_views').select('viewer, viewed_at').order('viewed_at', { ascending: false }).limit(100),
       supabase.from('comments').select('id, post_id, user_id, body, created_at').order('created_at', { ascending: true }).limit(5000),
     ]);
-    // base pas encore mise à jour (colonne bio absente) : on charge les profils sans la bio
-    const pr = pr0.error && /bio/.test(pr0.error.message)
+    // base pas encore mise à jour (colonne bio ou theme absente) : on charge les profils sans elles
+    const pr = pr0.error && /bio|theme/.test(pr0.error.message)
       ? await supabase.from('profiles').select('id, username, name, avatar_url, is_ultimate, is_admin')
       : pr0;
     // (colonne « reason » pas encore créée : on relit les signalements sans elle)
@@ -210,7 +210,7 @@ function useOnlineStore() {
     const people = {};
     for (const pr of data.profiles) {
       const id = mapId(pr.id);
-      people[id] = { id, name: pr.name, username: pr.username, handle: '@' + pr.username, photo: pr.avatar_url, bio: pr.bio || '', ultimate: !!pr.is_ultimate, admin: !!pr.is_admin, aura: auraOf[id] || 0 };
+      people[id] = { id, name: pr.name, username: pr.username, handle: '@' + pr.username, photo: pr.avatar_url, bio: pr.bio || '', theme: pr.theme || 'or', ultimate: !!pr.is_ultimate, admin: !!pr.is_admin, aura: auraOf[id] || 0 };
     }
     const me = people[ME_ID] || { id: ME_ID, name: 'Toi', handle: '', photo: null, aura: auraOf[ME_ID] || 0 };
 
@@ -399,6 +399,12 @@ function useOnlineStore() {
     await load();
   };
 
+  // thème équipé, enregistré sur le profil pour que tout le monde le voie (la base vérifie l'achat)
+  const setTheme = async (theme) => {
+    setData((d) => ({ ...d, profiles: d.profiles.map((p) => (p.id === uid ? { ...p, theme } : p)) }));
+    await supabase.from('profiles').update({ theme }).eq('id', uid);
+  };
+
   // commentaires d'un post, du plus ancien au plus récent
   const commentsOf = useCallback((postId) => {
     const postOwner = data.posts.find((p) => p.id === postId)?.user_id;
@@ -551,7 +557,7 @@ function useOnlineStore() {
 
   return {
     status, error, refreshing, ...derived, purchaseReturn, clearPurchaseReturn, buy, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
-    report, keepPost, updateProfile, profileId, openProfile, closeProfile, myCounts, profileCounts, commentsOf, addComment, deleteComment,
+    report, keepPost, updateProfile, profileId, openProfile, closeProfile, myCounts, profileCounts, commentsOf, addComment, deleteComment, setTheme,
     refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };

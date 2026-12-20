@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, Modal, ScrollView, Image, StyleSheet, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { themedStyles, FONT } from './theme';
+import { themedStyles, FONT, ThemeContext, themeById, THEMES } from './theme';
 import { useStore, ME_ID } from './store';
 import { t, num } from './i18n';
 import { titleFor, timeAgo, computeAura, catById } from './data';
@@ -12,7 +12,18 @@ import { Avatar, Glass, GlassButton, ULTIMATE_GOLD } from './components';
 
 // ─── Fiche profil ──────────────────────────────────────────────────────
 // Ouvrir le profil de quelqu'un l'ajoute à ses « Vues de profil » (voir store.openProfile).
+// la fiche s'affiche à la couleur du thème de la personne
 export function ProfileSheet() {
+  const { profileId, people } = useStore();
+  const theme = profileId ? people[profileId]?.theme : null;
+  return (
+    <ThemeContext.Provider value={themeById(theme || 'or')}>
+      <ProfileSheetInner />
+    </ThemeContext.Provider>
+  );
+}
+
+function ProfileSheetInner() {
   const { C, st } = useThemed();
   const { profileId, closeProfile, people, posts, friendIds, incoming, outgoing, requestFriend, acceptFriend, myCounts, profileCounts } = useStore();
   const { width } = useWindowDimensions();
@@ -65,6 +76,9 @@ export function ProfileSheet() {
             </View>
             <Text style={st.sub}>{person.handle}</Text>
             <View style={st.pill}><Text style={{ color: C.aura, fontWeight: '700' }}>{t(titleFor(person.aura).name)} · ✦ {num(person.aura)}</Text></View>
+            {person.theme && person.theme !== 'or' && (
+              <Text style={[st.sub, { color: C.aura, marginTop: 6 }]}>✦ {t(THEMES.find((x) => x.id === person.theme)?.name || '')}</Text>
+            )}
             {!!person.bio && <Text style={st.bio}>{person.bio}</Text>}
 
             <View style={st.stats}>

@@ -571,3 +571,25 @@ end $$;
 -- fake : faux exploit ; hors_sujet : rien à voir avec l'aura. Les deux comptent pareil pour masquer un post.
 alter table public.reports add column if not exists reason text not null default 'fake'
   check (reason in ('fake', 'hors_sujet'));
+
+-- ─── Thème visible par tous ────────────────────────────────────────────
+-- Le thème équipé est gardé sur le profil : les autres voient tes posts et ton profil à ta couleur.
+-- Un thème payant ne s'équipe que s'il a été acheté (ou le Pack Légende) : sinon retour à « or ».
+alter table public.profiles add column if not exists theme text not null default 'or';
+grant update (theme) on public.profiles to authenticated;
+
+create or replace function public.check_theme()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.theme is distinct from old.theme and new.theme <> 'or' and not exists (
+    select 1 from public.purchases p
+     where p.user_id = new.id and p.item in ('theme:' || new.theme, 'pack')
+  ) then
+    new.theme := 'or';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists on_profile_theme on public.profiles;
+create trigger on_profile_theme before update of theme on public.profiles
+  for each row execute function public.check_theme();

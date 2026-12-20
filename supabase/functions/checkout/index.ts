@@ -54,6 +54,8 @@ Deno.serve(async (req) => {
     'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(product.cents),
     'line_items[0][price_data][product_data][name]': product.name,
+    // catégorie fiscale exigée par Stripe Managed Payments : service numérique, usage personnel
+    'line_items[0][price_data][product_data][tax_code]': 'txcd_10103000',
     client_reference_id: user.id,
     'metadata[user_id]': user.id,
     'metadata[item]': item,

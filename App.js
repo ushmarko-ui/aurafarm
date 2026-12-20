@@ -48,6 +48,13 @@ function Main({ onLang }) {
     AsyncStorage.setItem(EQUIP_KEY, JSON.stringify(next)).catch(() => {});
   };
 
+  // le thème équipé est aussi gardé sur le profil, pour que les autres le voient
+  const serverTheme = store.me?.theme;
+  useEffect(() => {
+    if (store.status === 'ready' && serverTheme && serverTheme !== themeId) store.setTheme(themeId).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.status, serverTheme, themeId]);
+
   // retour de la page de paiement : on ouvre la boutique pour montrer l'achat
   useEffect(() => { if (store.purchaseReturn && store.status === 'ready') setTab('shop'); }, [store.purchaseReturn, store.status]);
 
