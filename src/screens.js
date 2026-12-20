@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, Animated, Pressable, TextInput, Image, StyleSheet, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, Animated, Pressable, TextInput, Image, StyleSheet, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, RefreshControl, Modal } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
@@ -220,6 +220,7 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
   const rank = [...friendIds.map((id) => people[id]?.aura || 0), myAura].sort((a, b) => b - a).indexOf(myAura) + 1;
   const photo = me.photo;
   const [photoMenu, setPhotoMenu] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const savePhoto = async (uri) => {
     setUploading(true);
@@ -260,6 +261,14 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
         )}
         <Text style={st.loreName}>{me.name}</Text>
         <Text style={st.rowSub}>{me.handle}</Text>
+        {!!me.bio && <Text style={st.bio}>{me.bio}</Text>}
+        <Pressable onPress={() => { setPhotoMenu(false); setEditing(true); }} hitSlop={6} accessibilityRole="button" style={{ marginTop: 12 }}>
+          <Glass radius={999} interactive style={st.editBtn}>
+            <Icon name="pencil-outline" size={16} color={C.text} />
+            <Text style={{ color: C.text, fontWeight: '600', marginLeft: 6 }}>{t('Modifier le profil')}</Text>
+          </Glass>
+        </Pressable>
+        {editing && <EditProfile onClose={() => setEditing(false)} onPickPhoto={pickPhoto} onRemovePhoto={() => savePhoto(null)} uploading={uploading} />}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
           <Glass radius={999} tint={auraAlpha(0.16)} style={[st.titlePill, { marginTop: 0 }]}>
             <Text style={{ color: C.aura, fontWeight: '700' }}>{t(tt0.name)}</Text>
@@ -397,6 +406,94 @@ function Stat({ v, k }) {
       <Text style={{ color: C.text, fontSize: 19, fontFamily: FONT.display }}>{typeof v === 'number' ? num(v) : v}</Text>
       <Text style={st.rowSub}>{k}</Text>
     </View>
+  );
+}
+
+// fenêtre « Modifier le profil » : photo, nom, pseudo, bio
+function EditProfile({ onClose, onPickPhoto, onRemovePhoto, uploading }) {
+  const { C, st } = useThemed();
+  const { me, updateProfile } = useStore();
+  const [name, setName] = useState(me.name || '');
+  const [username, setUsername] = useState(me.username || '');
+  const [bio, setBio] = useState(me.bio || '');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState(null);
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      await updateProfile({ name, username, bio });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      onClose();
+    } catch (e) { setErr(e.message); setSaving(false); }
+  };
+  const field = (label, child, extra) => (
+    <View style={{ marginTop: 16 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+        <Text style={st.fieldLabel}>{label}</Text>
+        {extra}
+      </View>
+      <Glass radius={16}>{child}</Glass>
+    </View>
+  );
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.modalBack}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Fermer')} />
+        <Glass radius={28} style={st.modalCard}>
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <Text style={{ color: C.text, fontSize: 20, fontFamily: FONT.display }}>{t('Modifier le profil')}</Text>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 18 }}>
+              <View>
+                <Avatar size={64} me halo={false} />
+                {uploading && <View style={st.avatarBusy}><ActivityIndicator color="#fff" /></View>}
+              </View>
+              <View style={{ flex: 1, marginLeft: 14, gap: 8 }}>
+                <Pressable onPress={() => onPickPhoto('library')} disabled={uploading} accessibilityRole="button" style={st.photoLink}>
+                  <Icon name="image-outline" size={17} color={C.aura} />
+                  <Text style={{ color: C.aura, fontWeight: '700', marginLeft: 6 }}>{me.photo ? t('Changer la photo') : t('Ajouter une photo')}</Text>
+                </Pressable>
+                <Pressable onPress={() => onPickPhoto('camera')} disabled={uploading} accessibilityRole="button" style={st.photoLink}>
+                  <Icon name="camera-outline" size={17} color={C.text} />
+                  <Text style={{ color: C.text, fontWeight: '600', marginLeft: 6 }}>{t('Prendre une photo')}</Text>
+                </Pressable>
+                {!!me.photo && (
+                  <Pressable onPress={onRemovePhoto} disabled={uploading} accessibilityRole="button" style={st.photoLink}>
+                    <Icon name="trash-can-outline" size={17} color={C.sub} />
+                    <Text style={{ color: C.sub, fontWeight: '600', marginLeft: 6 }}>{t('Supprimer la photo')}</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+
+            {field(t('Nom'), <TextInput value={name} onChangeText={setName} maxLength={30} style={st.fieldInput} placeholder={t('Ton nom')} placeholderTextColor="rgba(238,236,231,0.42)" />)}
+            {field(t('Pseudo'), (
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={[st.fieldInput, { paddingRight: 0, color: C.sub }]}>@</Text>
+                <TextInput value={username} onChangeText={(v) => setUsername(v.toLowerCase().replace(/[^a-z0-9._]/g, ''))} maxLength={20}
+                  autoCapitalize="none" autoCorrect={false} style={[st.fieldInput, { flex: 1, paddingLeft: 2 }]} />
+              </View>
+            ), <Text style={st.rowSub}>{t('3 à 20 : a-z, 0-9, . _')}</Text>)}
+            {field(t('Bio'), (
+              <TextInput value={bio} onChangeText={setBio} maxLength={160} multiline placeholder={t('Quelques mots sur toi, tes sports, tes objectifs…')}
+                placeholderTextColor="rgba(238,236,231,0.42)" style={[st.fieldInput, { minHeight: 84, textAlignVertical: 'top' }]} />
+            ), (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                {!!bio && <Pressable onPress={() => setBio('')} hitSlop={8} accessibilityRole="button"><Text style={{ color: C.sub, fontWeight: '600', fontSize: 12 }}>{t('Supprimer la bio')}</Text></Pressable>}
+                <Text style={st.rowSub}>{bio.length}/160</Text>
+              </View>
+            ))}
+
+            {!!err && <Text style={{ color: C.danger, marginTop: 14, fontWeight: '600' }}>{err}</Text>}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 20 }}>
+              <GlassButton label={t('Annuler')} ghost onPress={onClose} style={{ flex: 1 }} />
+              <GlassButton label={saving ? t('Enregistrement…') : t('Enregistrer')} onPress={saving ? undefined : save} loading={saving} style={{ flex: 1 }} />
+            </View>
+          </ScrollView>
+        </Glass>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 
@@ -940,6 +1037,14 @@ const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
   shopBtnWrap: { position: 'absolute', right: PAD, zIndex: 2 },
   shopBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 9 },
   loreName: { color: C.text, fontSize: 24, fontFamily: FONT.display, marginTop: 40 },
+  bio: { color: C.text, opacity: 0.85, textAlign: 'center', lineHeight: 20, marginTop: 10, maxWidth: 340 },
+  editBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 9 },
+  modalBack: { flex: 1, backgroundColor: 'rgba(3,5,15,0.72)', alignItems: 'center', justifyContent: 'center', padding: 18 },
+  modalCard: { width: '100%', maxWidth: 440, maxHeight: '90%', padding: 22 },
+  fieldLabel: { color: C.text, fontWeight: '700', fontSize: 13 },
+  fieldInput: { color: C.text, fontSize: 15, paddingHorizontal: 14, paddingVertical: 12 },
+  photoLink: { flexDirection: 'row', alignItems: 'center' },
+  avatarBusy: { ...StyleSheet.absoluteFillObject, borderRadius: 32, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   titlePill: { paddingHorizontal: 16, paddingVertical: 6, marginTop: 12 },
   bigAura: { color: C.auraHot, fontSize: 40, fontFamily: FONT.heavy, marginTop: 18 },
   barBg: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' },

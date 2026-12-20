@@ -74,14 +74,18 @@ function useOnlineStore() {
   const uidRef = useRef(null);
 
   const load = useCallback(async () => {
-    const [pr, po, li, fr, pu, re] = await Promise.all([
-      supabase.from('profiles').select('id, username, name, avatar_url, is_ultimate, is_admin'),
+    const [pr0, po, li, fr, pu, re] = await Promise.all([
+      supabase.from('profiles').select('id, username, name, avatar_url, bio, is_ultimate, is_admin'),
       supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('likes').select('post_id, user_id'),
       supabase.from('friendships').select('requester, addressee, status'),
       supabase.from('purchases').select('item'),
       supabase.from('reports').select('post_id, user_id'),
     ]);
+    // base pas encore mise à jour (colonne bio absente) : on charge les profils sans la bio
+    const pr = pr0.error && /bio/.test(pr0.error.message)
+      ? await supabase.from('profiles').select('id, username, name, avatar_url, is_ultimate, is_admin')
+      : pr0;
     const err = pr.error || po.error || li.error || fr.error;
     if (err) throw err;
     // (si la table des achats n'existe pas encore, la boutique reste simplement vide)
@@ -151,7 +155,7 @@ function useOnlineStore() {
     const people = {};
     for (const pr of data.profiles) {
       const id = mapId(pr.id);
-      people[id] = { id, name: pr.name, username: pr.username, handle: '@' + pr.username, photo: pr.avatar_url, ultimate: !!pr.is_ultimate, admin: !!pr.is_admin, aura: auraOf[id] || 0 };
+      people[id] = { id, name: pr.name, username: pr.username, handle: '@' + pr.username, photo: pr.avatar_url, bio: pr.bio || '', ultimate: !!pr.is_ultimate, admin: !!pr.is_admin, aura: auraOf[id] || 0 };
     }
     const me = people[ME_ID] || { id: ME_ID, name: 'Toi', handle: '', photo: null, aura: auraOf[ME_ID] || 0 };
 
@@ -316,6 +320,35 @@ function useOnlineStore() {
     setData((d) => ({ ...d, profiles: d.profiles.map((p) => (p.id === uid ? { ...p, avatar_url } : p)) }));
   };
 
+  // modifier son profil : nom, pseudo, bio (vide = supprimée)
+  const updateProfile = async ({ name, username, bio }) => {
+    const mine = data.profiles.find((p) => p.id === uid) || {};
+    const changes = {};
+    const n = name.trim();
+    if (!n) throw new Error(t('Ton nom ne peut pas être vide.'));
+    if (n.length > 30) throw new Error(t('Ton nom : 30 caractères maximum.'));
+    if (n !== mine.name) changes.name = n;
+    const u = username.trim().replace(/^@/, '').toLowerCase();
+    if (u !== mine.username) {
+      if (!USERNAME_RE.test(u)) throw new Error(t('Pseudo : 3 à 20 caractères, lettres minuscules, chiffres, point ou tiret bas.'));
+      const { data: free, error: e1 } = await supabase.rpc('username_available', { u });
+      if (e1) throw new Error(frError(e1));
+      if (!free) throw new Error(t('Ce pseudo est déjà pris. Choisis-en un autre.'));
+      changes.username = u;
+    }
+    const b = bio.trim().replace(/\n{3,}/g, '\n\n');
+    if (b.length > 160) throw new Error(t('Ta bio : 160 caractères maximum.'));
+    if ((b || null) !== (mine.bio || null)) changes.bio = b || null;
+    if (!Object.keys(changes).length) return;
+    const { error: e } = await supabase.from('profiles').update(changes).eq('id', uid);
+    if (e) {
+      if (/duplicate|unique/i.test(e.message)) throw new Error(t('Ce pseudo est déjà pris. Choisis-en un autre.'));
+      if (/bio/.test(e.message)) throw new Error(t('La bio n’est pas encore activée sur le serveur.'));
+      throw new Error(frError(e));
+    }
+    setData((d) => ({ ...d, profiles: d.profiles.map((p) => (p.id === uid ? { ...p, ...changes } : p)) }));
+  };
+
   const search = async (q) => {
     // seulement lettres, chiffres, espaces, point, tiret bas : sinon la recherche casserait le filtre
     const clean = q.trim().replace(/^@/, '').replace(/[^\p{L}\p{N} ._]/gu, '').slice(0, 30);
@@ -397,7 +430,7 @@ function useOnlineStore() {
 
   return {
     status, error, refreshing, ...derived, purchaseReturn, clearPurchaseReturn, buy, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
-    report, keepPost,
+    report, keepPost, updateProfile,
     refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };

@@ -418,3 +418,7 @@ end;
 $$;
 revoke execute on function public.keep_post(uuid) from public, anon;
 grant execute on function public.keep_post(uuid) to authenticated;
+
+-- ─── Bio du profil ────────────────────────────────────────────────────
+alter table public.profiles add column if not exists bio text check (char_length(bio) <= 160);
+grant update (bio) on public.profiles to authenticated;
