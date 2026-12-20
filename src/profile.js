@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { themedStyles, FONT } from './theme';
 import { useStore, ME_ID } from './store';
 import { t, num } from './i18n';
-import { titleFor, timeAgo, computeAura } from './data';
+import { titleFor, timeAgo, computeAura, catById } from './data';
 import { Avatar, Glass, GlassButton, ULTIMATE_GOLD } from './components';
 
 // Fiche profil d'un membre (s'ouvre en touchant son nom ou sa photo) et fenêtre des notifications.
@@ -20,11 +20,12 @@ export function ProfileSheet() {
   const [err, setErr] = useState(null);
   const [counts, setCounts] = useState(null);
   const [zoom, setZoom] = useState(false);
+  const [viewing, setViewing] = useState(null); // post ouvert en plein écran
   const isMe = profileId === ME_ID;
   const relation = friendIds.includes(profileId) ? 'friend'
     : incoming.some((p) => p.id === profileId) ? 'incoming'
       : outgoing.some((p) => p.id === profileId) ? 'outgoing' : 'none';
-  useEffect(() => { setErr(null); setBusy(false); setZoom(false); setCounts(null); }, [profileId]);
+  useEffect(() => { setErr(null); setBusy(false); setZoom(false); setViewing(null); setCounts(null); }, [profileId]);
   // nombres d'abonnés et d'abonnements, relus quand la relation change (ajout, acceptation)
   useEffect(() => {
     if (!profileId || isMe) return;
@@ -86,17 +87,18 @@ export function ProfileSheet() {
             {theirPosts.length === 0 && <Text style={st.sub}>{t('Pas encore d\'exploit ici.')}</Text>}
             <View style={st.grid}>
               {theirPosts.map((p) => (
-                <View key={p.id} style={[st.cell, { width: cell, height: cell }]}>
+                <Pressable key={p.id} onPress={() => setViewing(p.id)} style={[st.cell, { width: cell, height: cell }]} accessibilityRole="imagebutton" accessibilityLabel={p.title || t(catById(p.cat).label)}>
                   {p.photo ? <Image source={{ uri: p.photo }} style={StyleSheet.absoluteFill} /> : null}
                   <View style={st.cellAura}><Text style={st.cellAuraText}>+{computeAura(p).total}</Text></View>
                   {p.photos?.length > 1 && <Icon name="checkbox-multiple-blank" size={14} color="#fff" style={st.cellMulti} />}
-                </View>
+                </Pressable>
               ))}
             </View>
           </ScrollView>
         </Glass>
       </View>
       {zoom && <PhotoZoom uri={person.photo} onClose={() => setZoom(false)} />}
+      {!!viewing && <PostViewer postId={viewing} onClose={() => setViewing(null)} />}
     </Modal>
   );
 }
@@ -200,6 +202,82 @@ function NotifSheet({ items, lastSeen, onClose }) {
 }
 
 // ─── Qui a liké ce post ────────────────────────────────────────────────
+// ─── Post en plein écran ───────────────────────────────────────────────
+// S'ouvre en touchant la photo d'un post (fil, fiche profil). Photos qui défilent, auteur, like.
+export function PostViewer({ postId, onClose }) {
+  const { C } = useThemed();
+  const { posts, people, like, openProfile } = useStore();
+  const { width, height } = useWindowDimensions();
+  const [index, setIndex] = useState(0);
+  const [likers, setLikers] = useState(false);
+  const post = posts.find((p) => p.id === postId);
+  if (!post) return null;
+  const author = people[post.user] || { name: '?', handle: '', aura: 0 };
+  const photos = post.photos?.length ? post.photos : post.photo ? [post.photo] : [];
+  const cat = catById(post.cat);
+  const goProfile = () => { onClose(); openProfile(post.user); };
+
+  return (
+    <Modal animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        {photos.length ? (
+          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+            onScroll={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}>
+            {photos.map((u) => <Image key={u} source={{ uri: u }} resizeMode="contain" style={{ width, height }} />)}
+          </ScrollView>
+        ) : (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={cat.icon} size={96} color={C.aura} />
+          </View>
+        )}
+
+        <View style={pv.top}>
+          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('Fermer')} style={pv.round}>
+            <Icon name="close" size={24} color="#fff" />
+          </Pressable>
+          {photos.length > 1 && <View style={pv.count}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{index + 1}/{photos.length}</Text></View>}
+        </View>
+
+        <View style={pv.bottom}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Pressable onPress={goProfile} style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }} accessibilityRole="button" accessibilityLabel={t('Voir le profil de {name}', { name: author.name })}>
+              <Avatar person={author} size={38} />
+              <View style={{ marginLeft: 10, flex: 1 }}>
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }} numberOfLines={1}>{author.name}</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12 }} numberOfLines={1}>{author.handle}, {timeAgo(post.date)}</Text>
+              </View>
+            </Pressable>
+            <Text style={{ color: C.aura, fontWeight: '800', marginLeft: 8 }}>+{computeAura(post).total} ✦</Text>
+          </View>
+          <Text style={{ color: '#fff', fontSize: 19, fontFamily: FONT.display, marginTop: 12 }}>{post.title || t(cat.label)}</Text>
+          {!!post.caption && <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 15, lineHeight: 21, marginTop: 6 }}>{post.caption}</Text>}
+          {!!post.place && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+              <Icon name={post.verified ? 'map-marker-check' : 'map-marker-outline'} size={14} color="rgba(255,255,255,0.7)" />
+              <Text style={{ color: 'rgba(255,255,255,0.7)', marginLeft: 4, flexShrink: 1 }} numberOfLines={1}>{post.place}</Text>
+            </View>
+          )}
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
+            <Pressable onPress={() => like(post.id)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Liker')} accessibilityState={{ selected: !!post.liked }}>
+              <Icon name={post.liked ? 'heart' : 'heart-outline'} size={28} color={post.liked ? '#ff4d6d' : '#fff'} />
+            </Pressable>
+            <Pressable onPress={() => setLikers(true)} hitSlop={8} style={{ marginLeft: 10 }} accessibilityRole="button">
+              <Text style={{ color: '#fff', fontWeight: '700' }}>{t('{n} likes · voir qui', { n: num(post.likes) })}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+      {likers && <LikersSheet post={post} onClose={() => setLikers(false)} />}
+    </Modal>
+  );
+}
+const pv = StyleSheet.create({
+  top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 44, paddingHorizontal: 16 },
+  round: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
+  count: { backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 18, paddingBottom: 34, backgroundColor: 'rgba(0,0,0,0.62)' },
+});
+
 export function LikersSheet({ post, onClose }) {
   const { C, st } = useThemed();
   const { people, openProfile } = useStore();

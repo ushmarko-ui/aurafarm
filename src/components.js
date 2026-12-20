@@ -11,7 +11,7 @@ import { catById, computeAura, titleFor, auraIntensity, exploitIntensity, timeAg
 import { useStore } from './store';
 import { t, num } from './i18n';
 import { LiquidHeart, HoldToConfirm } from './fx';
-import { LikersSheet, PhotoZoom } from './profile';
+import { LikersSheet, PhotoZoom, PostViewer } from './profile';
 const useThemed = themedStyles((t) => makeStyles(t));
 
 // ─── Verre ──────────────────────────────────────────────────────────────
@@ -319,15 +319,23 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
 
   const burst = useRef(new Animated.Value(0)).current;
   const lastTap = useRef(0);
+  const tapTimer = useRef(null);
+  const [viewing, setViewing] = useState(false); // post en plein écran
+  useEffect(() => () => clearTimeout(tapTimer.current), []);
+  // un tap : le post en plein écran ; deux taps rapides : like
   const onArtPress = () => {
     const now = Date.now();
+    clearTimeout(tapTimer.current);
     if (now - lastTap.current < 300) {
       lastTap.current = 0;
       burst.setValue(0);
       Animated.timing(burst, { toValue: 1, duration: 900, useNativeDriver: true }).start();
       if (!post.liked) like();
       else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    } else lastTap.current = now;
+    } else {
+      lastTap.current = now;
+      tapTimer.current = setTimeout(() => setViewing(true), 300);
+    }
   };
 
   const like = () => {
@@ -359,6 +367,7 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
           <Text style={s.meta} numberOfLines={1}>{t(titleFor(authorAura).name)}, {timeAgo(post.date)}</Text>
         </Pressable>
         {zoomPhoto && <PhotoZoom uri={author.photo} onClose={() => setZoomPhoto(false)} />}
+        {viewing && <PostViewer postId={post.id} onClose={() => setViewing(false)} />}
         <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityLabel={t('Aura gagnée : {n}. Voir le calcul', { n: a.total })}>
           <AuraChip value={`+${a.total}`} />
         </Pressable>
