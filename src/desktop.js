@@ -7,7 +7,6 @@ import { Glass, GlassButton, Avatar, CountDot, TABS, ULTIMATE_GOLD } from './com
 import { SouvenirMap } from './souvenirs';
 import { useStore, ME_ID } from './store';
 import { t, num } from './i18n';
-import { LegalLinks } from './legal';
 
 // Panneaux affichés de chaque côté du fil sur PC et grande tablette.
 
@@ -59,7 +58,6 @@ export function LeftPanel({ top, tab, setTab }) {
           {n ? t('Encore {n} aura pour devenir {title}', { n: num(n.min - myAura), title: t(n.name) }) : t('Rang maximum atteint')}
         </Text>
       </Glass>
-      <LegalLinks align="left" style={{ marginTop: 18, paddingLeft: 4 }} />
     </ScrollView>
   );
 }

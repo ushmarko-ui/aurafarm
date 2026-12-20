@@ -10,7 +10,6 @@ import { titleFor } from './data';
 import { useStore, PASSWORD_RULES, passwordOk } from './store';
 import { t, num } from './i18n';
 import { Avatar, Glass, GlassButton, ScreenTitle, ULTIMATE_GOLD } from './components';
-import { LegalLinks } from './legal';
 import { Segmented } from './fx';
 const useThemed = themedStyles((th) => makeStyles(th));
 
@@ -465,7 +464,6 @@ export function AuthScreen({ top }) {
           </Glass>
         )}
 
-        <LegalLinks style={{ marginTop: 26 }} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

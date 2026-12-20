@@ -10,7 +10,6 @@ import { CATEGORIES, catById, computeAura, titleFor, nextTitle, TITLES, exploitI
 import { useStore, ME_ID } from './store';
 import { t, num, dayParts, LANGS, getLang } from './i18n';
 import { SouvenirMap } from './souvenirs';
-import { LegalLinks } from './legal';
 import { Segmented, MorphButton } from './fx';
 import { Avatar, AuraChip, ScreenTitle, PostCard, Halo, Glass, GlassButton, ULTIMATE_GOLD, UltimateBadge } from './components';
 const useThemed = themedStyles((t) => makeStyles(t));
@@ -365,7 +364,6 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
             <Text style={{ color: C.sub, fontWeight: '600', marginLeft: 8 }}>{t('Se déconnecter')}</Text>
           </Glass>
         </Pressable>
-        <LegalLinks style={{ marginTop: 22 }} />
       </View>
     </ScrollView>
   );

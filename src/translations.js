@@ -13,7 +13,6 @@ const en = {
   // version de production
   "Configuration manquante": "Missing configuration", "Les clés Supabase ne sont pas renseignées. Ajoute-les dans le fichier .env.local (voir le README), puis relance l’appli.": "The Supabase keys are not set. Add them to the .env.local file (see the README), then restart the app.", "Supprimer le post": "Delete post", "Admin": "Admin", "Les achats ouvrent bientôt. En attendant, tu peux tout essayer en aperçu.": "Purchases open soon. Meanwhile, you can preview everything.", "Bientôt disponible · {price}": "Coming soon · {price}", "12 caractères minimum": "At least 12 characters", "Au moins un chiffre": "At least one digit", "Au moins un symbole (! ? . @ # …)": "At least one symbol (! ? . @ # …)",
   'Continuer avec Google': 'Continue with Google', 'Créer un compte avec Google': 'Sign up with Google', 'ou avec ton email': 'or with your email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'Google sign-in didn\'t go through. Try again.',
-  'Mentions légales': 'Legal notice', 'Politique de confidentialité': 'Privacy policy',
   // navigation, général
   'Feed': 'Feed', 'Classement': 'Ranking', 'Amis': 'Friends', 'Badges': 'Badges', 'Lore': 'Lore', 'Boutique': 'Shop',
   'farm ton lore.': 'farm your lore.', 'Nouvel exploit': 'New feat', 'Toi': 'You', 'toi': 'you', 'Monde': 'World',
@@ -126,7 +125,6 @@ const es = {
   // version de production
   "Configuration manquante": "Configuración incompleta", "Les clés Supabase ne sont pas renseignées. Ajoute-les dans le fichier .env.local (voir le README), puis relance l’appli.": "Las claves de Supabase no están configuradas. Añádelas al archivo .env.local (ver el README) y reinicia la app.", "Supprimer le post": "Eliminar publicación", "Admin": "Admin", "Les achats ouvrent bientôt. En attendant, tu peux tout essayer en aperçu.": "Las compras abren pronto. Mientras tanto, puedes probarlo todo en vista previa.", "Bientôt disponible · {price}": "Próximamente · {price}", "12 caractères minimum": "Mínimo 12 caracteres", "Au moins un chiffre": "Al menos un número", "Au moins un symbole (! ? . @ # …)": "Al menos un símbolo (! ? . @ # …)",
   'Continuer avec Google': 'Continuar con Google', 'Créer un compte avec Google': 'Crear cuenta con Google', 'ou avec ton email': 'o con tu email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'El inicio de sesión con Google no se completó. Inténtalo de nuevo.',
-  'Mentions légales': 'Aviso legal', 'Politique de confidentialité': 'Política de privacidad',
   'Feed': 'Inicio', 'Classement': 'Ranking', 'Amis': 'Amigos', 'Badges': 'Insignias', 'Lore': 'Lore', 'Boutique': 'Tienda',
   'farm ton lore.': 'farmea tu lore.', 'Nouvel exploit': 'Nueva hazaña', 'Toi': 'Tú', 'toi': 'ti', 'Monde': 'Mundo',
   'Pour toi': 'Para ti', 'Tout voir': 'Ver todo', 'Suggestions': 'Sugerencias', 'Fermer': 'Cerrar', 'Annuler': 'Cancelar', 'Retour': 'Volver',
@@ -226,7 +224,6 @@ const de = {
   // version de production
   "Configuration manquante": "Konfiguration fehlt", "Les clés Supabase ne sont pas renseignées. Ajoute-les dans le fichier .env.local (voir le README), puis relance l’appli.": "Die Supabase-Schlüssel fehlen. Trage sie in die Datei .env.local ein (siehe README) und starte die App neu.", "Supprimer le post": "Beitrag löschen", "Admin": "Admin", "Les achats ouvrent bientôt. En attendant, tu peux tout essayer en aperçu.": "Käufe sind bald möglich. Bis dahin kannst du alles in der Vorschau ausprobieren.", "Bientôt disponible · {price}": "Bald verfügbar · {price}", "12 caractères minimum": "Mindestens 12 Zeichen", "Au moins un chiffre": "Mindestens eine Ziffer", "Au moins un symbole (! ? . @ # …)": "Mindestens ein Symbol (! ? . @ # …)",
   'Continuer avec Google': 'Weiter mit Google', 'Créer un compte avec Google': 'Mit Google registrieren', 'ou avec ton email': 'oder mit deiner E-Mail', 'La connexion avec Google n’a pas abouti. Réessaie.': 'Die Anmeldung mit Google hat nicht geklappt. Versuch es erneut.',
-  'Mentions légales': 'Impressum', 'Politique de confidentialité': 'Datenschutzerklärung',
   'Feed': 'Feed', 'Classement': 'Rangliste', 'Amis': 'Freunde', 'Badges': 'Abzeichen', 'Lore': 'Lore', 'Boutique': 'Shop',
   'farm ton lore.': 'farm deine Lore.', 'Nouvel exploit': 'Neue Heldentat', 'Toi': 'Du', 'toi': 'dir', 'Monde': 'Welt',
   'Pour toi': 'Für dich', 'Tout voir': 'Alle ansehen', 'Suggestions': 'Vorschläge', 'Fermer': 'Schließen', 'Annuler': 'Abbrechen', 'Retour': 'Zurück',
@@ -326,7 +323,6 @@ const it = {
   // version de production
   "Configuration manquante": "Configurazione mancante", "Les clés Supabase ne sont pas renseignées. Ajoute-les dans le fichier .env.local (voir le README), puis relance l’appli.": "Le chiavi Supabase non sono impostate. Aggiungile al file .env.local (vedi il README), poi riavvia l’app.", "Supprimer le post": "Elimina post", "Admin": "Admin", "Les achats ouvrent bientôt. En attendant, tu peux tout essayer en aperçu.": "Gli acquisti apriranno presto. Nel frattempo puoi provare tutto in anteprima.", "Bientôt disponible · {price}": "Presto disponibile · {price}", "12 caractères minimum": "Almeno 12 caratteri", "Au moins un chiffre": "Almeno un numero", "Au moins un symbole (! ? . @ # …)": "Almeno un simbolo (! ? . @ # …)",
   'Continuer avec Google': 'Continua con Google', 'Créer un compte avec Google': 'Registrati con Google', 'ou avec ton email': 'o con la tua email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'L\'accesso con Google non è andato a buon fine. Riprova.',
-  'Mentions légales': 'Note legali', 'Politique de confidentialité': 'Informativa sulla privacy',
   'Feed': 'Feed', 'Classement': 'Classifica', 'Amis': 'Amici', 'Badges': 'Badge', 'Lore': 'Lore', 'Boutique': 'Negozio',
   'farm ton lore.': 'farma la tua lore.', 'Nouvel exploit': 'Nuova impresa', 'Toi': 'Tu', 'toi': 'te', 'Monde': 'Mondo',
   'Pour toi': 'Per te', 'Tout voir': 'Vedi tutto', 'Suggestions': 'Suggerimenti', 'Fermer': 'Chiudi', 'Annuler': 'Annulla', 'Retour': 'Indietro',
@@ -426,7 +422,6 @@ const pt = {
   // version de production
   "Configuration manquante": "Configuração em falta", "Les clés Supabase ne sont pas renseignées. Ajoute-les dans le fichier .env.local (voir le README), puis relance l’appli.": "As chaves do Supabase não estão definidas. Adiciona-as ao ficheiro .env.local (ver o README) e reinicia a app.", "Supprimer le post": "Apagar publicação", "Admin": "Admin", "Les achats ouvrent bientôt. En attendant, tu peux tout essayer en aperçu.": "As compras abrem em breve. Até lá, podes experimentar tudo em pré-visualização.", "Bientôt disponible · {price}": "Em breve · {price}", "12 caractères minimum": "Mínimo 12 caracteres", "Au moins un chiffre": "Pelo menos um número", "Au moins un symbole (! ? . @ # …)": "Pelo menos um símbolo (! ? . @ # …)",
   'Continuer avec Google': 'Continuar com Google', 'Créer un compte avec Google': 'Criar conta com Google', 'ou avec ton email': 'ou com o teu email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'O início de sessão com Google não foi concluído. Tenta de novo.',
-  'Mentions légales': 'Aviso legal', 'Politique de confidentialité': 'Política de privacidade',
   'Feed': 'Feed', 'Classement': 'Ranking', 'Amis': 'Amigos', 'Badges': 'Medalhas', 'Lore': 'Lore', 'Boutique': 'Loja',
   'farm ton lore.': 'farma o teu lore.', 'Nouvel exploit': 'Nova façanha', 'Toi': 'Tu', 'toi': 'ti', 'Monde': 'Mundo',
   'Pour toi': 'Para ti', 'Tout voir': 'Ver tudo', 'Suggestions': 'Sugestões', 'Fermer': 'Fechar', 'Annuler': 'Cancelar', 'Retour': 'Voltar',

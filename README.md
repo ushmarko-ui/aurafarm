@@ -34,7 +34,7 @@ Sans ça, elle affiche « Configuration manquante ».
 ### Connexion avec Google
 
 1. Sur [console.cloud.google.com](https://console.cloud.google.com), crée un projet, puis dans **Google Auth Platform** :
-   configure l'écran de consentement (nom AuraFarm, email de contact, liens vers `/confidentialite.html` et `/mentions-legales.html`).
+   configure l'écran de consentement (nom AuraFarm, email de contact).
 2. **Clients > Create client > Web application** :
    - *Authorized JavaScript origins* : l'adresse du site (et `http://localhost:8081` pour tester) ;
    - *Authorized redirect URIs* : l'adresse de rappel donnée par Supabase dans **Authentication > Sign In / Providers > Google**
@@ -80,7 +80,7 @@ Pour ajouter un autre admin plus tard, dans **SQL Editor** :
 - **Les achats ne sont pas encore ouverts.** La boutique laisse tout essayer en aperçu ; les objets payants
   affichent « Bientôt disponible ». Pour de vrais paiements : Stripe sur le site, et les achats intégrés
   Apple / Google dans les applis des stores, le statut étant donné par le serveur après un paiement confirmé.
-- Remplis les champs en rouge des pages `public/mentions-legales.html` et `public/confidentialite.html`.
+- **Ajoute des mentions légales et une politique de confidentialité** (obligatoires en France pour un site public qui collecte des emails et des photos). Les anciennes versions sont dans l'historique git (commit « Retire les pages légales »).
 - Les photos sont dans un stockage public : quiconque a le lien d'une photo peut la voir.
 
 ## Structure
