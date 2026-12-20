@@ -6,6 +6,7 @@ import { themedStyles, FONT } from './theme';
 import { Glass, GlassButton, Halo, AuraChip } from './components';
 import { TITLES } from './data';
 import { useReduceMotion } from './motion';
+import { WordReveal } from './fx';
 import { t } from './i18n';
 
 const useThemed = themedStyles((th) => makeStyles(th));
@@ -92,8 +93,10 @@ export function Onboarding({ top, bottom, onDone }) {
               </Halo>
             </View>
 
-            <Text style={st.title} accessibilityRole="header">{t(step.title)}</Text>
-            <Text style={st.text}>{t(step.text)}</Text>
+            <WordReveal text={t(step.title)} style={st.title} stagger={70} />
+            <View style={{ marginTop: 10, maxWidth: 360 }}>
+              <WordReveal text={t(step.text)} style={st.text} stagger={18} />
+            </View>
 
             {step.extra === 'chips' && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18 }}>
@@ -136,7 +139,7 @@ export function Onboarding({ top, bottom, onDone }) {
 const makeStyles = ({ C }) => StyleSheet.create({
   iconDisc: { width: 84, height: 84, borderRadius: 42, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(7,11,31,0.55)' },
   title: { color: C.text, fontFamily: FONT.display, fontSize: 22, textAlign: 'center', marginTop: 6 },
-  text: { color: C.sub, fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: 10, maxWidth: 360 },
+  text: { color: C.sub, fontSize: 15, lineHeight: 22 },
   pill: { paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 24 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.25)' },

@@ -10,6 +10,7 @@ import { themedStyles, FONT } from './theme';
 import { catById, computeAura, titleFor, auraIntensity, exploitIntensity, timeAgo } from './data';
 import { useStore } from './store';
 import { t, num } from './i18n';
+import { LiquidHeart, HoldToConfirm } from './fx';
 const useThemed = themedStyles((t) => makeStyles(t));
 
 // ─── Verre ──────────────────────────────────────────────────────────────
@@ -254,16 +255,15 @@ export function PostCard({ post, onLike, onDelete, featured = false }) {
   const authorAura = author.aura;
   const a = computeAura(post);
   const [open, setOpen] = useState(false);
-  // suppression en deux touches (Alert ne s'affiche pas sur le web)
+  // suppression : la poubelle fait apparaître « Maintiens pour supprimer », qu'on garde appuyé
   const [confirmDel, setConfirmDel] = useState(false);
   const [deleting, setDeleting] = useState(false);
   useEffect(() => {
-    if (!confirmDel) return undefined;
-    const id = setTimeout(() => setConfirmDel(false), 4000);
+    if (!confirmDel || deleting) return undefined;
+    const id = setTimeout(() => setConfirmDel(false), 6000);
     return () => clearTimeout(id);
-  }, [confirmDel]);
+  }, [confirmDel, deleting]);
   const del = async () => {
-    if (!confirmDel) return setConfirmDel(true);
     setDeleting(true);
     try { await onDelete(post.id); } catch (e) { setDeleting(false); setConfirmDel(false); }
   };
@@ -312,15 +312,11 @@ export function PostCard({ post, onLike, onDelete, featured = false }) {
           <AuraChip value={`+${a.total}`} />
         </Pressable>
         {!!onDelete && (
-          <Pressable onPress={del} disabled={deleting} hitSlop={8} style={{ marginLeft: 10, flexDirection: 'row', alignItems: 'center' }}
-            accessibilityRole="button" accessibilityLabel={t('Supprimer le post')}>
-            {deleting
-              ? <ActivityIndicator size="small" color={C.danger} />
-              : <>
-                  <Icon name="trash-can-outline" size={20} color={confirmDel ? C.danger : C.dim} />
-                  {confirmDel && <Text style={{ color: C.danger, fontWeight: '700', marginLeft: 4 }}>{t('Supprimer ?')}</Text>}
-                </>}
-          </Pressable>
+          confirmDel
+            ? <HoldToConfirm label={t('Maintiens pour supprimer')} doneLabel={t('Suppression…')} onConfirm={del} style={{ marginLeft: 8 }} />
+            : <Pressable onPress={() => setConfirmDel(true)} hitSlop={8} style={{ marginLeft: 10 }} accessibilityRole="button" accessibilityLabel={t('Supprimer le post')}>
+                <Icon name="trash-can-outline" size={20} color={C.dim} />
+              </Pressable>
         )}
       </View>
 
@@ -335,7 +331,7 @@ export function PostCard({ post, onLike, onDelete, featured = false }) {
         <View style={s.actions}>
           <Pressable onPress={like} style={s.likeBtn} hitSlop={10} accessibilityRole="button" accessibilityLabel={post.liked ? t('Retirer le like') : t('Liker')}>
             <Animated.View style={{ transform: [{ scale: pop }] }}>
-              <Icon name={post.liked ? 'heart' : 'heart-outline'} size={24} color={post.liked ? C.aura : C.text} />
+              <LiquidHeart liked={post.liked} size={24} color={C.aura} idle={C.text} />
             </Animated.View>
             <Text style={s.likeCount}>{num(post.likes)}</Text>
             <Animated.Text

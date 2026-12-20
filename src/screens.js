@@ -11,6 +11,7 @@ import { useStore, ME_ID } from './store';
 import { t, num, dayParts, LANGS, getLang } from './i18n';
 import { SouvenirMap } from './souvenirs';
 import { LegalLinks } from './legal';
+import { Segmented, MorphButton } from './fx';
 import { Avatar, AuraChip, ScreenTitle, PostCard, Halo, Glass, GlassButton, ULTIMATE_GOLD, UltimateBadge } from './components';
 const useThemed = themedStyles((t) => makeStyles(t));
 
@@ -52,13 +53,8 @@ export function FeedScreen({ top, hideBrand = false }) {
         <AuraChip value={num(myAura)} big />
       </View>
       <Stories who={who} setWho={setWho} />
-      <Glass radius={999} interactive style={[st.segment, { marginTop: 0, marginBottom: 16 }]}>
-        {[['foryou', t('Pour toi')], ['friends', t('Amis')]].map(([m, label]) => (
-          <Pressable key={m} onPress={() => { setMode(m); setWho(null); }} style={[st.seg, mode === m && !who && st.segOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
-            <Text style={mode === m && !who ? st.segTextOn : st.segText}>{label}</Text>
-          </Pressable>
-        ))}
-      </Glass>
+      <Segmented options={[['foryou', t('Pour toi')], ['friends', t('Amis')]]} value={who ? null : mode} onChange={(m) => { setMode(m); setWho(null); }}
+        glassProps={{ interactive: true }} style={{ marginTop: 0, marginBottom: 16 }} textStyle={st.segText} textOnStyle={st.segTextOn} />
       {!!who && <Text style={[st.sub, { marginTop: -4, marginBottom: 14 }]}>{t('Les exploits de {name}. Touche encore pour tout revoir.', { name: whoName })}</Text>}
     </View>
   );
@@ -132,13 +128,8 @@ export function RankScreen({ top }) {
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: top + 8, paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
       <ScreenTitle>{t('Classement')}</ScreenTitle>
-      <Glass radius={999} interactive style={st.segment}>
-        {['potes', 'monde'].map((m) => (
-          <Pressable key={m} onPress={() => setMode(m)} style={[st.seg, mode === m && st.segOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
-            <Text style={mode === m ? st.segTextOn : st.segText}>{m === 'potes' ? t('Amis') : t('Monde')}</Text>
-          </Pressable>
-        ))}
-      </Glass>
+      <Segmented options={[['potes', t('Amis')], ['monde', t('Monde')]]} value={mode} onChange={setMode}
+        glassProps={{ interactive: true }} style={{ marginTop: 16 }} textStyle={st.segText} textOnStyle={st.segTextOn} />
 
       {list.length < 2 && <Text style={[st.sub, { textAlign: 'center', marginTop: 30 }]}>{t('Ajoute des amis pour voir qui a le plus d’aura.')}</Text>}
 
@@ -403,7 +394,7 @@ function Stat({ v, k }) {
 }
 
 // ════════════════════════ NOUVEAU POST ════════════════════════
-export function PostScreen({ top, onPublish, onCancel }) {
+export function PostScreen({ top, onPublish, onPublished, onCancel }) {
   const { C, auraAlpha, glow, st } = useThemed();
   const [title, setTitle] = useState(''); // « Qu'est-ce que t'as fait ? », écrit librement
   const [manualCat, setManualCat] = useState(null); // type choisi à la main si la détection se trompe
@@ -412,6 +403,7 @@ export function PostScreen({ top, onPublish, onCancel }) {
   const [loc, setLoc] = useState(null); // { status: 'loading' | 'ok' | 'error', place }
   const [caption, setCaption] = useState('');
   const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
   const [err, setErr] = useState(null);
 
   const takePhoto = async () => {
@@ -455,6 +447,9 @@ export function PostScreen({ top, onPublish, onCancel }) {
     try {
       await onPublish({ cat, title: title.trim(), photo, place: loc.place, coords: loc.coords, caption: caption.trim() });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      // le bouton redevient vert « Publié » un instant avant de revenir au fil
+      setSent(true);
+      setTimeout(onPublished, 900);
     } catch (e) {
       setErr(e.message);
       setSending(false);
@@ -551,7 +546,7 @@ export function PostScreen({ top, onPublish, onCancel }) {
 
         <Text style={[st.rowSub, { marginTop: 16, textAlign: 'center', lineHeight: 18 }]}>{t("Un exploit illégal ou qui met des vies en danger ne rapporte pas d'aura.")}</Text>
         {!!err && <Text style={{ color: C.danger, textAlign: 'center', marginTop: 10, fontWeight: '600' }}>{err}</Text>}
-        <GlassButton label={sending ? t('Envoi…') : t('Farmer mon aura')} loading={sending} onPress={publish} disabled={!ready || sending} style={{ marginTop: 10 }} />
+        <MorphButton label={t('Farmer mon aura')} sendingLabel={t('Envoi…')} doneLabel={t('Publié')} state={sent ? 'done' : sending ? 'sending' : 'idle'} onPress={publish} disabled={!ready} style={{ marginTop: 10 }} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -632,13 +627,8 @@ export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDe
           </Glass>
         </Pressable>
 
-        <Glass radius={999} interactive style={[st.segment, { marginTop: 18, marginBottom: 14 }]}>
-          {[['theme', t('Auras')], ['decor', t('Décors')]].map(([k, label]) => (
-            <Pressable key={k} onPress={() => openShelf(k)} style={[st.seg, shelf === k && st.segOn]} accessibilityRole="tab" accessibilityState={{ selected: shelf === k }}>
-              <Text style={shelf === k ? st.segTextOn : st.segText}>{label}</Text>
-            </Pressable>
-          ))}
-        </Glass>
+        <Segmented options={[['theme', t('Auras')], ['decor', t('Décors')]]} value={shelf} onChange={openShelf}
+          glassProps={{ interactive: true }} style={{ marginTop: 18, marginBottom: 14 }} textStyle={st.segText} textOnStyle={st.segTextOn} />
 
         {shelf === 'theme' && THEMES.map((th) => {
           const on = sel.kind === 'theme' && sel.id === th.id;

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { View, Text, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeContext, themeById } from './src/theme';
@@ -13,6 +13,7 @@ import { FeedScreen, RankScreen, BadgesScreen, LoreScreen, PostScreen, ShopScree
 import { FriendsScreen, AuthScreen } from './src/social';
 import { LeftPanel, RightPanel } from './src/desktop';
 import { Onboarding, tutorialSeen } from './src/onboarding';
+import { FeedSkeleton } from './src/fx';
 
 function Main({ onLang }) {
   const insets = useSafeAreaInsets();
@@ -32,10 +33,7 @@ function Main({ onLang }) {
 
   const myPosts = useMemo(() => store.posts.filter((p) => p.user === ME_ID), [store.posts]);
 
-  const onPublish = async (post) => {
-    await store.publish(post);
-    setTab('feed');
-  };
+  const onPublish = (post) => store.publish(post);
 
   const onEquip = (kind, id) => (kind === 'decor' ? setDecorId(id) : setThemeId(id));
 
@@ -52,7 +50,7 @@ function Main({ onLang }) {
         <ThemeParticles />
         {showTuto && <Onboarding top={top} bottom={insets.bottom} onDone={() => setShowTuto(false)} />}
         {!showTuto && (store.status === 'loading' || showTuto === null) && (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#F6D58E" size="large" /></View>
+          <FeedSkeleton top={top} />
         )}
         {showTuto === false && store.status === 'signedOut' && (
           <View style={{ flex: 1, alignItems: 'center' }}>
@@ -69,7 +67,7 @@ function Main({ onLang }) {
               {tab === 'friends' && <FriendsScreen top={top} />}
               {tab === 'badges' && <BadgesScreen top={top} myPosts={myPosts} />}
               {tab === 'lore' && <LoreScreen top={top} onOpenShop={() => setTab('shop')} onLang={onLang} onTutorial={() => setShowTuto(true)} />}
-              {tab === 'post' && <PostScreen top={top} onPublish={onPublish} onCancel={() => setTab('feed')} />}
+              {tab === 'post' && <PostScreen top={top} onPublish={onPublish} onPublished={() => setTab('feed')} onCancel={() => setTab('feed')} />}
               {tab === 'shop' && (
                 <ShopScreen top={top} bottom={insets.bottom} themeId={themeId} decorId={decorId}
                   ownedThemes={ownedThemes} ownedDecors={ownedDecors} onEquip={onEquip} onBack={() => setTab(wide ? 'feed' : 'lore')} />

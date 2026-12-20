@@ -11,6 +11,7 @@ import { useStore, PASSWORD_RULES, passwordOk } from './store';
 import { t, num } from './i18n';
 import { Avatar, Glass, GlassButton, ScreenTitle, ULTIMATE_GOLD } from './components';
 import { LegalLinks } from './legal';
+import { Segmented } from './fx';
 const useThemed = themedStyles((th) => makeStyles(th));
 
 const PAD = 18;
@@ -439,13 +440,8 @@ export function AuthScreen({ top }) {
           </Glass>
         ) : (
           <Glass radius={30} style={{ padding: 18, marginTop: 34 }}>
-            <Glass radius={999} blur={false} style={st.segment}>
-              {[['signin', t('Se connecter')], ['signup', t('Créer un compte')]].map(([m, label]) => (
-                <Pressable key={m} onPress={() => { setMode(m); setErr(null); }} style={[st.seg, mode === m && st.segOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
-                  <Text style={{ color: mode === m ? C.text : C.sub, fontWeight: mode === m ? '700' : '600' }}>{label}</Text>
-                </Pressable>
-              ))}
-            </Glass>
+            <Segmented options={[['signin', t('Se connecter')], ['signup', t('Créer un compte')]]} value={mode} onChange={(m) => { setMode(m); setErr(null); }}
+              glassProps={{ blur: false }} style={st.segment} textStyle={{ color: C.sub, fontWeight: '600' }} textOnStyle={{ color: C.text, fontWeight: '700' }} />
 
             <GoogleButton busy={googleBusy} onPress={google} label={mode === 'signin' ? t('Continuer avec Google') : t('Créer un compte avec Google')} />
             <View style={st.orRow}>
