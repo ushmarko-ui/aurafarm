@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { t } from './i18n';
 import { catById, computeAura, likeWeight } from './data';
+import { THEMES, DECORS } from './theme';
 
 // Toute l'appli lit ses données ici : useStore(). Elles viennent de Supabase.
 // Sans configuration (.env.local), App.js affiche un écran d'erreur au lieu de l'appli.
@@ -64,21 +65,23 @@ export const passwordOk = (p) => PASSWORD_RULES.every((r) => r.ok(p));
 function useOnlineStore() {
   const [status, setStatus] = useState('loading'); // loading | signedOut | ready
   const [uid, setUid] = useState(null);
-  const [data, setData] = useState({ profiles: [], posts: [], likes: [], friendships: [] });
+  const [data, setData] = useState({ profiles: [], posts: [], likes: [], friendships: [], purchases: [] });
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const uidRef = useRef(null);
 
   const load = useCallback(async () => {
-    const [pr, po, li, fr] = await Promise.all([
+    const [pr, po, li, fr, pu] = await Promise.all([
       supabase.from('profiles').select('id, username, name, avatar_url, is_ultimate, is_admin'),
       supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('likes').select('post_id, user_id'),
       supabase.from('friendships').select('requester, addressee, status'),
+      supabase.from('purchases').select('item'),
     ]);
     const err = pr.error || po.error || li.error || fr.error;
     if (err) throw err;
-    setData({ profiles: pr.data, posts: po.data, likes: li.data, friendships: fr.data });
+    // (si la table des achats n'existe pas encore, la boutique reste simplement vide)
+    setData({ profiles: pr.data, posts: po.data, likes: li.data, friendships: fr.data, purchases: pu.error ? [] : pu.data });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -95,7 +98,7 @@ function useOnlineStore() {
       if (id === uidRef.current && id) return; // simple rafraîchissement du jeton
       uidRef.current = id;
       setUid(id);
-      if (!id) { setStatus('signedOut'); setData({ profiles: [], posts: [], likes: [], friendships: [] }); return; }
+      if (!id) { setStatus('signedOut'); setData({ profiles: [], posts: [], likes: [], friendships: [], purchases: [] }); return; }
       setStatus('loading');
       try { await load(); setError(null); } catch (e) { setError(frError(e)); }
       if (alive) setStatus('ready');
@@ -151,7 +154,14 @@ function useOnlineStore() {
       else outgoing.push(people[other]);
     }
     const world = Object.values(people);
-    return { posts, people, me, friendIds, incoming, outgoing, world, suggestions: suggest(world, friendIds, incoming, outgoing) };
+
+    // boutique : les objets gratuits, ceux achetés, et tout si le Pack Légende est acheté
+    const bought = new Set(data.purchases.map((p) => p.item));
+    const pack = bought.has('pack');
+    const ownedThemes = THEMES.filter((th) => !th.price || pack || bought.has('theme:' + th.id)).map((th) => th.id);
+    const ownedDecors = DECORS.filter((d) => !d.price || pack || bought.has('decor:' + d.id)).map((d) => d.id);
+
+    return { posts, people, me, friendIds, incoming, outgoing, world, suggestions: suggest(world, friendIds, incoming, outgoing), ownedThemes, ownedDecors, packOwned: pack };
   }, [data, uid]);
 
   // ─── actions ───
@@ -202,6 +212,20 @@ function useOnlineStore() {
       const { error: e2 } = await supabase.auth.setSession({ access_token: params.access_token, refresh_token: params.refresh_token });
       if (e2) throw new Error(frError(e2));
     } else throw new Error(t('La connexion avec Google n’a pas abouti. Réessaie.'));
+  };
+
+  // Achat (site seulement) : le serveur crée une page de paiement Stripe, on y part.
+  // Au retour, l'adresse contient ?achat=ok ou ?achat=annule (voir purchaseReturn plus bas).
+  // item : 'theme:jade', 'decor:ocean', 'pack' ou 'ultimate'
+  const buy = async (item) => {
+    if (Platform.OS !== 'web') throw new Error(t('Les achats ne sont pas encore disponibles dans l’appli.'));
+    const { data: d, error: e } = await supabase.functions.invoke('checkout', { body: { item, returnUrl: window.location.origin + window.location.pathname } });
+    if (e) {
+      let msg = '';
+      try { msg = (await e.context.json()).error; } catch { /* réponse illisible */ }
+      throw new Error(msg ? t(msg) : t('Le paiement n’a pas pu démarrer. Réessaie.'));
+    }
+    window.location.assign(d.url);
   };
 
   const resendConfirm = async (email) => {
@@ -302,8 +326,33 @@ function useOnlineStore() {
     await requestFriend(pr.id);
     return pr;
   };
+  // retour de la page de paiement Stripe : 'ok', 'annule' ou null
+  const [purchaseReturn, setPurchaseReturn] = useState(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+    const v = new URLSearchParams(window.location.search).get('achat');
+    if (!v) return null;
+    window.history.replaceState(null, '', window.location.pathname); // l'adresse redevient propre
+    return v === 'ok' ? 'ok' : 'annule';
+  });
+  // Stripe prévient le serveur quelques secondes après le paiement : on recharge jusqu'à voir l'achat
+  const boughtCount = data.purchases.length;
+  const startCount = useRef(null);
+  useEffect(() => {
+    if (purchaseReturn !== 'ok' || status !== 'ready') return;
+    if (startCount.current === null) startCount.current = boughtCount;
+    if (boughtCount > startCount.current) return;
+    let n = 0;
+    const timer = setInterval(() => {
+      n += 1;
+      load().catch(() => {});
+      if (n >= 10) clearInterval(timer);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [purchaseReturn, status, boughtCount, load]);
+  const clearPurchaseReturn = () => setPurchaseReturn(null);
+
   return {
-    status, error, refreshing, ...derived, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
+    status, error, refreshing, ...derived, purchaseReturn, clearPurchaseReturn, buy, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
     refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };

@@ -1,0 +1,10 @@
+# Réglages des fonctions serveur (déployées avec : npx supabase functions deploy --project-ref mksiqlzfvwgehzxwklew)
+project_id = "aurafarm"
+
+# Les deux fonctions vérifient elles-mêmes qui les appelle :
+# checkout lit la session de l'utilisateur, stripe-webhook la signature de Stripe.
+[functions.checkout]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false

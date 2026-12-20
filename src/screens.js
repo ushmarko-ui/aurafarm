@@ -609,15 +609,19 @@ function Step({ n, label, done }) {
 const FX_LABEL = { sparkle: 'Scintille', flicker: 'Vacille', pulse: 'Respire', orbit: 'Éclats en orbite', shift: 'Change de couleur' };
 const fxLabel = (fx) => t(FX_LABEL[fx]);
 
-// Le paiement n'est pas encore branché (Stripe / achats intégrés) : on peut tout prévisualiser
-// et équiper ce qu'on possède, les objets payants affichent « Bientôt disponible ».
+// Sur le site, les objets payants s'achètent avec Stripe (fonction serveur « checkout »).
+// Dans l'appli mobile, Apple et Google imposent leurs propres paiements : en attendant,
+// on y affiche « Bientôt disponible » (les achats faits sur le site s'y retrouvent quand même).
+const CAN_BUY = Platform.OS === 'web';
+const itemKey = (kind, id) => (kind === 'theme' || kind === 'decor' ? `${kind}:${id}` : kind === 'pack' ? 'pack' : 'ultimate');
+
 export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDecors, onEquip, onBack }) {
   const { C, st } = useThemed();
-  const { me, myAura } = useStore();
+  const { me, myAura, packOwned: packBought, purchaseReturn, clearPurchaseReturn } = useStore();
   const [shelf, setShelf] = useState('theme'); // theme | decor
   const [sel, setSel] = useState({ kind: 'theme', id: themeId });
 
-  const packOwned = ownedThemes.length >= THEMES.length && ownedDecors.length >= DECORS.length;
+  const packOwned = packBought || (ownedThemes.length >= THEMES.length && ownedDecors.length >= DECORS.length);
   const item = sel.kind === 'ultimate' ? ULTIMATE : sel.kind === 'pack' ? PACK : sel.kind === 'decor' ? decorById(sel.id) : themeById(sel.id);
   const isOwned = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? ownedDecors.includes(sel.id) : ownedThemes.includes(sel.id);
   const equipped = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? decorId === sel.id : themeId === sel.id;
@@ -645,6 +649,7 @@ export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDe
           </Glass>
         </Pressable>
         <ScreenTitle>{t('Boutique')}</ScreenTitle>
+        {purchaseReturn && <PurchaseNotice kind={purchaseReturn} onClose={clearPurchaseReturn} />}
         <Text style={st.sub}>{t("Des auras animées pour ton halo et des décors vivants pour le fond de l'appli.")}</Text>
 
         <ThemeContext.Provider value={previewTheme}>
@@ -716,11 +721,13 @@ export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDe
           </View>
         )}
 
-        <Text style={[st.rowSub, { marginTop: 14, textAlign: 'center' }]}>{t('Les achats ouvrent bientôt. En attendant, tu peux tout essayer en aperçu.')}</Text>
+        <Text style={[st.rowSub, { marginTop: 14, textAlign: 'center' }]}>
+          {CAN_BUY ? t('Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.') : t('Les achats ouvrent bientôt. En attendant, tu peux tout essayer en aperçu.')}
+        </Text>
       </ScrollView>
 
       <ThemeContext.Provider value={previewTheme}>
-        <ShopFooter bottom={bottom} item={item} kind={sel.kind} isOwned={isOwned} equipped={equipped} onEquip={() => onEquip(sel.kind, sel.id)} />
+        <ShopFooter bottom={bottom} item={item} kind={sel.kind} itemId={itemKey(sel.kind, sel.id)} isOwned={isOwned} equipped={equipped} onEquip={() => onEquip(sel.kind, sel.id)} />
       </ThemeContext.Provider>
     </View>
   );
@@ -750,6 +757,23 @@ function ItemState({ mine, equipped, price }) {
   const { C } = useThemed();
   if (equipped) return <Icon name="check-circle" size={20} color={C.text} accessibilityLabel={t('Équipé')} />;
   return <Text style={{ color: mine ? C.sub : C.text, fontWeight: '700' }}>{mine ? t('Possédé') : formatPrice(price)}</Text>;
+}
+
+// message au retour de la page de paiement Stripe
+function PurchaseNotice({ kind, onClose }) {
+  const { C, st } = useThemed();
+  const ok = kind === 'ok';
+  return (
+    <Glass radius={20} tint={ok ? 'rgba(134,239,192,0.14)' : undefined} style={{ flexDirection: 'row', alignItems: 'center', padding: 14, marginTop: 12 }}>
+      <Icon name={ok ? 'check-decagram' : 'close-circle-outline'} size={22} color={ok ? '#86EFC0' : C.sub} />
+      <Text style={[st.rowSub, { flex: 1, marginLeft: 10, color: C.text, lineHeight: 19 }]}>
+        {ok ? t('Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.') : t('Paiement annulé. Tu n’as pas été débité.')}
+      </Text>
+      <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Fermer')}>
+        <Icon name="close" size={20} color={C.sub} />
+      </Pressable>
+    </Glass>
+  );
 }
 
 // l'aperçu en direct : le décor animé, et ton halo avec l'aura choisie par-dessus
@@ -782,8 +806,18 @@ function Swatch() {
 }
 
 // panneau de verre flottant en bas de la boutique
-function ShopFooter({ bottom, item, kind, isOwned, equipped, onEquip }) {
-  const { st } = useThemed();
+function ShopFooter({ bottom, item, kind, itemId, isOwned, equipped, onEquip }) {
+  const { C, st } = useThemed();
+  const { buy } = useStore();
+  const [paying, setPaying] = useState(false);
+  const [err, setErr] = useState(null);
+  useEffect(() => { setErr(null); setPaying(false); }, [itemId]);
+  const onBuy = async () => {
+    setErr(null);
+    setPaying(true);
+    try { await buy(itemId); } // la page part chez Stripe
+    catch (e) { setErr(e.message); setPaying(false); }
+  };
   const equippedLabel = kind === 'ultimate' ? t('Tu es Aura Farmer Ultime') : kind === 'pack' ? t('Pack possédé') : kind === 'decor' ? t('Décor équipé') : t('Aura équipée');
   const itemName = t(item.name);
   return (
@@ -793,7 +827,10 @@ function ShopFooter({ bottom, item, kind, isOwned, equipped, onEquip }) {
           ? <GlassButton label={equippedLabel} ghost />
           : isOwned
             ? <GlassButton label={t('Équiper {item}', { item: itemName })} onPress={onEquip} />
-            : <GlassButton label={t('Bientôt disponible · {price}', { price: formatPrice(item.price) })} ghost disabled />}
+            : CAN_BUY
+              ? <GlassButton label={paying ? t('Ouverture du paiement…') : t('Acheter · {price}', { price: formatPrice(item.price) })} onPress={paying ? undefined : onBuy} loading={paying} />
+              : <GlassButton label={t('Bientôt disponible · {price}', { price: formatPrice(item.price) })} ghost disabled />}
+        {err && <Text style={{ color: C.text, textAlign: 'center', marginTop: 10, fontSize: 13 }}>{err}</Text>}
       </Glass>
     </View>
   );

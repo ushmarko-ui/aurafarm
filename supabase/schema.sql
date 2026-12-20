@@ -292,3 +292,30 @@ create policy "admin supprime les posts" on public.posts
 drop policy if exists "admin supprime les photos" on storage.objects;
 create policy "admin supprime les photos" on storage.objects
   for delete to authenticated using (bucket_id = 'photos' and (select public.is_admin()));
+
+-- ─── Boutique : achats (Stripe) ───────────────────────────────────────
+-- Une ligne par objet acheté : 'theme:jade', 'decor:ocean', 'pack' ou 'ultimate'.
+-- Seule la fonction serveur stripe-webhook écrit ici, après un paiement confirmé par Stripe.
+-- L'appli peut seulement lire ses propres achats.
+create table if not exists public.purchases (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  item text not null,
+  stripe_session text unique,
+  amount_cents integer,
+  currency text,
+  created_at timestamptz not null default now(),
+  unique (user_id, item)
+);
+alter table public.purchases enable row level security;
+
+drop policy if exists "voir ses achats" on public.purchases;
+create policy "voir ses achats" on public.purchases
+  for select to authenticated using (user_id = (select auth.uid()));
+
+revoke all on public.purchases from anon, authenticated;
+grant select on public.purchases to authenticated;
+-- le serveur (fonctions Stripe) : écrire les achats et donner le statut Ultime
+grant usage on schema public to service_role;
+grant select, insert, update on public.purchases to service_role;
+grant select, update on public.profiles to service_role;

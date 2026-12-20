@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeContext, themeById } from './src/theme';
 import { ThemeParticles } from './src/particles';
@@ -15,18 +16,23 @@ import { LeftPanel, RightPanel } from './src/desktop';
 import { Onboarding, tutorialSeen } from './src/onboarding';
 import { FeedSkeleton } from './src/fx';
 
+const EQUIP_KEY = 'aurafarm.equipe';
+
 function Main({ onLang }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width >= 1180; // PC : panneaux de chaque côté du fil
   const store = useBackend();
   const [tab, setTab] = useState('feed');
-  // thèmes d'aura : celui qui est équipé, et ceux que tu possèdes (gardés sur l'appareil)
-  const [themeId, setThemeId] = useState('or');
-  const [ownedThemes, setOwnedThemes] = useState(['or']);
-  // décor animé derrière l'appli
-  const [decorId, setDecorId] = useState('montagne');
-  const [ownedDecors, setOwnedDecors] = useState(['montagne']);
+  // aura et décor équipés (gardés sur l'appareil). Ce que tu possèdes vient du serveur (store).
+  const [equip, setEquip] = useState({ theme: 'or', decor: 'montagne' });
+  useEffect(() => {
+    AsyncStorage.getItem(EQUIP_KEY).then((v) => { if (v) setEquip((e) => ({ ...e, ...JSON.parse(v) })); }).catch(() => {});
+  }, []);
+  const { ownedThemes, ownedDecors } = store;
+  // un objet équipé mais plus possédé (autre compte sur l'appareil…) : retour au gratuit
+  const themeId = ownedThemes.includes(equip.theme) ? equip.theme : 'or';
+  const decorId = ownedDecors.includes(equip.decor) ? equip.decor : 'montagne';
   // tuto de la première ouverture (null tant qu'on ne sait pas s'il a déjà été vu)
   const [showTuto, setShowTuto] = useState(null);
   useEffect(() => { tutorialSeen().then((seen) => setShowTuto(!seen)); }, []);
@@ -35,7 +41,14 @@ function Main({ onLang }) {
 
   const onPublish = (post) => store.publish(post);
 
-  const onEquip = (kind, id) => (kind === 'decor' ? setDecorId(id) : setThemeId(id));
+  const onEquip = (kind, id) => {
+    const next = { ...equip, [kind === 'decor' ? 'decor' : 'theme']: id };
+    setEquip(next);
+    AsyncStorage.setItem(EQUIP_KEY, JSON.stringify(next)).catch(() => {});
+  };
+
+  // retour de la page de paiement : on ouvre la boutique pour montrer l'achat
+  useEffect(() => { if (store.purchaseReturn && store.status === 'ready') setTab('shop'); }, [store.purchaseReturn, store.status]);
 
   const top = insets.top;
   const fullScreen = tab === 'post' || tab === 'shop';
