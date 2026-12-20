@@ -408,12 +408,33 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
 
   const takePhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) return Alert.alert(t('Accès à la caméra refusé'), t("La photo doit être prise dans l'appli : c'est la preuve de ton exploit. Autorise la caméra dans les réglages."));
+    if (!perm.granted) return Alert.alert(t('Accès à la caméra refusé'), t('Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.'));
     const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [4, 3] });
     if (!res.canceled && res.assets?.length) {
       setPhoto(res.assets[0].uri);
       checkLocation();
     }
+  };
+
+  // photo de la galerie : on garde l'endroit où elle a été prise si elle l'a enregistré,
+  // sinon on vérifie la position actuelle comme pour une photo prise sur le moment
+  const pickFromGallery = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, exif: true });
+    if (res.canceled || !res.assets?.length) return;
+    const a = res.assets[0];
+    setPhoto(a.uri);
+    const gps = exifGps(a.exif);
+    if (!gps) return checkLocation();
+    setLoc({ status: 'loading' });
+    let place = `${gps.lat.toFixed(3)}, ${gps.lng.toFixed(3)}`;
+    if (Platform.OS !== 'web') {
+      try {
+        const [g] = await Location.reverseGeocodeAsync({ latitude: gps.lat, longitude: gps.lng });
+        if (g) place = g.city || g.subregion || g.region || place;
+      } catch {}
+    }
+    setLoc({ status: 'ok', place, coords: gps, fromPhoto: true });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   };
 
   const checkLocation = async () => {
@@ -498,21 +519,35 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
           </View>
         )}
 
-        <Step n={2} label={t("La preuve, prise dans l'appli")} done={!!photo} />
-        <Pressable onPress={takePhoto} accessibilityRole="button" accessibilityLabel={photo ? t('Reprendre la photo') : t('Prendre la photo')}>
-          {photo ? (
-            <View>
-              <Image source={{ uri: photo }} style={st.photo} />
-              <Glass radius={999} style={st.retake}><Icon name="camera-outline" size={16} color={C.text} /><Text style={{ color: C.text, fontWeight: '600', marginLeft: 6 }}>{t('Reprendre')}</Text></Glass>
+        <Step n={2} label={t('La preuve en photo')} done={!!photo} />
+        {photo ? (
+          <View>
+            <Image source={{ uri: photo }} style={st.photo} />
+            <View style={st.retakeRow}>
+              <Pressable onPress={pickFromGallery} accessibilityRole="button" accessibilityLabel={t('Choisir une autre photo dans la galerie')}>
+                <Glass radius={999} style={st.retakePill}><Icon name="image-multiple-outline" size={16} color={C.text} /><Text style={{ color: C.text, fontWeight: '600', marginLeft: 6 }}>{t('Galerie')}</Text></Glass>
+              </Pressable>
+              <Pressable onPress={takePhoto} accessibilityRole="button" accessibilityLabel={t('Reprendre la photo')}>
+                <Glass radius={999} style={st.retakePill}><Icon name="camera-outline" size={16} color={C.text} /><Text style={{ color: C.text, fontWeight: '600', marginLeft: 6 }}>{t('Reprendre')}</Text></Glass>
+              </Pressable>
             </View>
-          ) : (
-            <Glass radius={28} interactive style={st.photoEmpty}>
-              <View style={st.camBtn}><Icon name="camera-outline" size={30} color={C.bg} /></View>
-              <Text style={{ color: C.text, fontWeight: '700', marginTop: 12 }}>{t('Prendre la photo')}</Text>
-              <Text style={[st.rowSub, { marginTop: 4 }]}>{t('Les photos de la galerie ne comptent pas')}</Text>
-            </Glass>
-          )}
-        </Pressable>
+          </View>
+        ) : (
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <Pressable onPress={takePhoto} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={t('Prendre la photo')}>
+              <Glass radius={28} interactive style={st.photoEmpty}>
+                <View style={st.camBtn}><Icon name="camera-outline" size={30} color={C.bg} /></View>
+                <Text style={{ color: C.text, fontWeight: '700', marginTop: 12 }}>{t('Prendre la photo')}</Text>
+              </Glass>
+            </Pressable>
+            <Pressable onPress={pickFromGallery} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={t('Choisir dans la galerie')}>
+              <Glass radius={28} interactive style={st.photoEmpty}>
+                <View style={[st.camBtn, { backgroundColor: 'rgba(255,255,255,0.16)' }]}><Icon name="image-multiple-outline" size={28} color={C.text} /></View>
+                <Text style={{ color: C.text, fontWeight: '700', marginTop: 12 }}>{t('Galerie')}</Text>
+              </Glass>
+            </Pressable>
+          </View>
+        )}
 
         <Step n={3} label={t('Ta description')} done={caption.trim().length > 0} />
         <Glass radius={20}>
@@ -524,7 +559,15 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
         <Glass radius={20} style={st.locBox}>
           {!loc && <Text style={st.rowSub}>{t('Se vérifie automatiquement après la photo.')}</Text>}
           {loc?.status === 'loading' && <View style={{ flexDirection: 'row', alignItems: 'center' }}><ActivityIndicator color={C.aura} /><Text style={[st.rowSub, { marginLeft: 10 }]}>{t('Localisation en cours…')}</Text></View>}
-          {loc?.status === 'ok' && <View style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="map-marker-check-outline" size={22} color={C.aura} /><Text style={{ color: C.text, fontWeight: '700', marginLeft: 8 }}>{loc.place}</Text></View>}
+          {loc?.status === 'ok' && (
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Icon name="map-marker-check-outline" size={22} color={C.aura} />
+              <View style={{ marginLeft: 8, flexShrink: 1 }}>
+                <Text style={{ color: C.text, fontWeight: '700' }}>{loc.place}</Text>
+                {loc.fromPhoto && <Text style={st.rowSub}>{t('Lieu enregistré dans la photo')}</Text>}
+              </View>
+            </View>
+          )}
           {loc?.status === 'error' && (
             <Pressable onPress={checkLocation} style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Icon name="map-marker-alert-outline" size={22} color={C.danger} />
@@ -812,8 +855,9 @@ const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
   titleInput: { minHeight: 0, fontSize: 18, fontWeight: '700' },
   detected: { flexDirection: 'row', alignItems: 'center', marginTop: 8, marginLeft: 4 },
   photo: { height: 240, borderRadius: 28 },
-  retake: { position: 'absolute', right: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8 },
-  photoEmpty: { height: 200, alignItems: 'center', justifyContent: 'center' },
+  retakeRow: { position: 'absolute', right: 12, bottom: 12, flexDirection: 'row', gap: 8 },
+  retakePill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8 },
+  photoEmpty: { height: 180, alignItems: 'center', justifyContent: 'center' },
   camBtn: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: C.text },
   locBox: { padding: 16 },
   input: { position: 'relative', padding: 16, color: C.text, fontSize: 15, minHeight: 84, textAlignVertical: 'top' },
@@ -829,3 +873,26 @@ const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
   shopFooterWrap: { position: 'absolute', left: 12, right: 12 },
   shopFooter: { padding: 12 },
 });
+
+// position GPS enregistrée dans une photo (iOS : bloc {GPS} ; Android : champs GPSLatitude… en degrés ou en fractions)
+function exifGps(ex) {
+  if (!ex) return null;
+  const g = ex['{GPS}'] || ex.GPS || ex;
+  const toNum = (v) => {
+    if (v == null) return NaN;
+    if (typeof v === 'number') return v;
+    if (Array.isArray(v)) return toNum(v[0]) + toNum(v[1] ?? 0) / 60 + toNum(v[2] ?? 0) / 3600;
+    const str = String(v);
+    if (str.includes(',')) return toNum(str.split(','));
+    if (str.includes('/')) { const [a, b] = str.split('/').map(Number); return b ? a / b : NaN; }
+    return Number(str);
+  };
+  let lat = toNum(g.Latitude ?? g.GPSLatitude);
+  let lng = toNum(g.Longitude ?? g.GPSLongitude);
+  const latRef = String(g.LatitudeRef ?? g.GPSLatitudeRef ?? '').toUpperCase();
+  const lngRef = String(g.LongitudeRef ?? g.GPSLongitudeRef ?? '').toUpperCase();
+  if (latRef === 'S' && lat > 0) lat = -lat;
+  if (lngRef === 'W' && lng > 0) lng = -lng;
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
+  return { lat, lng };
+}

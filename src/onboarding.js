@@ -24,7 +24,7 @@ const STEPS = [
   {
     icon: 'camera-iris',
     title: 'Poste tes exploits',
-    text: 'Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo dans l’appli : elle est datée et localisée, impossible de tricher.',
+    text: 'Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.',
   },
   {
     icon: 'star-four-points',
