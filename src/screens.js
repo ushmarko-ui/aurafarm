@@ -14,7 +14,7 @@ import { searchPlaces, placeName } from './places';
 import { NotifBell, ProfileViewers, PersonPress, LikersSheet } from './profile';
 import { PeopleSearch } from './social';
 import { Segmented, MorphButton } from './fx';
-import { Avatar, AuraChip, ScreenTitle, PostCard, Halo, Glass, GlassButton, ULTIMATE_GOLD, UltimateBadge, nameStyle, ProfileBanner } from './components';
+import { Avatar, AuraChip, ScreenTitle, PostCard, Halo, Glass, GlassButton, ULTIMATE_GOLD, UltimateBadge, ProfileBanner, StyledName } from './components';
 const useThemed = themedStyles((t) => makeStyles(t));
 
 const PAD = 18;
@@ -268,7 +268,7 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
       {/* bannière achetée en boutique, derrière le haut du profil */}
-      {!!me.banner && <ProfileBanner id={me.banner} height={top + 130} style={{ position: 'absolute', top: 0, left: 0, right: 0 }} />}
+      {!!me.banner && <ProfileBanner id={me.banner} height={top + 190} style={{ position: 'absolute', top: 0, left: 0, right: 0 }} />}
       <Pressable onPress={onOpenShop} style={[st.shopBtnWrap, { top: top + 8 }]} hitSlop={8} accessibilityRole="button">
         <Glass radius={999} interactive style={st.shopBtn}>
           <Icon name="storefront-outline" size={18} color={C.text} />
@@ -287,7 +287,7 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
             {!!photo && <Pressable onPress={() => { savePhoto(null); setPhotoMenu(false); }} style={st.photoMenuItem}><Icon name="close-circle-outline" size={18} color={C.sub} /><Text style={[st.photoMenuText, { color: C.sub }]}>{t('Retirer la photo')}</Text></Pressable>}
           </Glass>
         )}
-        <Text style={[st.loreName, nameStyle(me)]}>{me.name}</Text>
+        <StyledName person={me} style={st.loreName}>{me.name}</StyledName>
         <Text style={st.rowSub}>{me.handle}</Text>
         {!!me.bio && <Text style={st.bio}>{me.bio}</Text>}
         <Pressable onPress={() => { setPhotoMenu(false); setEditing(true); }} hitSlop={6} accessibilityRole="button" style={{ marginTop: 12 }}>
@@ -559,6 +559,13 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [err, setErr] = useState(null);
+  // 3 posts par 24 h : combien il en reste (null tant qu'on ne sait pas)
+  const { postQuota } = useStore();
+  const [quota, setQuota] = useState(null);
+  useEffect(() => {
+    postQuota().then(setQuota).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const takePhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -639,6 +646,16 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
           </Pressable>
         </View>
 
+        {!!quota && (
+          <View style={[st.detected, { marginTop: 6 }]}>
+            <Icon name={quota.left > 0 ? 'timer-sand' : 'timer-off-outline'} size={16} color={quota.left > 0 ? C.aura : C.sub} />
+            <Text style={[st.rowSub, { marginLeft: 6, flex: 1 }]}>
+              {quota.left > 0
+                ? t(quota.left === 1 ? 'Encore 1 exploit possible sur 24 h (3 max).' : 'Encore {n} exploits possibles sur 24 h (3 max).', { n: quota.left })
+                : t('Tu as posté tes 3 exploits des dernières 24 h. Prochain post à {time}.', { time: new Date(quota.nextAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
+            </Text>
+          </View>
+        )}
         <Step n={1} label={t("Qu'est-ce que t'as fait ?")} done={title.trim().length > 0} />
         <Glass radius={22}>
           <TextInput value={title} onChangeText={setTitle} placeholder={t('Ex : wheeling sur 200 m, combat gagné par KO, track day sur circuit…')} placeholderTextColor="rgba(238,236,231,0.42)" style={[st.input, st.titleInput]} maxLength={80} multiline />
@@ -1047,10 +1064,10 @@ function CosmeticPreview({ person, post, kind }) {
   }
   return (
     <Glass radius={28} style={[st.cosPreview, { overflow: 'hidden', paddingTop: 0 }]}>
-      <ProfileBanner id={person.banner} height={96} style={{ position: 'absolute', top: 0, left: 0, right: 0 }} />
+      <ProfileBanner id={person.banner} height={120} style={{ position: 'absolute', top: 0, left: 0, right: 0 }} />
       <View style={{ alignItems: 'center', paddingTop: person.banner ? 54 : 22 }}>
         <Avatar person={person} size={76} halo={false} />
-        <Text style={[st.loreName, { marginTop: 14 }, nameStyle(person)]}>{person.name}</Text>
+        <StyledName person={person} style={[st.loreName, { marginTop: 14 }]}>{person.name}</StyledName>
         <Text style={st.rowSub}>{person.handle}</Text>
       </View>
     </Glass>
@@ -1062,10 +1079,10 @@ function CosmeticThumb({ kind, id }) {
   const { C, st } = useThemed();
   const { me } = useStore();
   if (kind === 'frame') return <View style={st.cosThumb}><Avatar person={{ ...me, frame: id, ultimate: false }} size={40} halo={false} /></View>;
-  if (kind === 'name') return <View style={st.cosThumb}><Text style={[{ color: C.text, fontSize: 20, fontFamily: FONT.display }, nameStyle({ nameStyle: id })]}>Aa</Text></View>;
+  if (kind === 'name') return <View style={st.cosThumb}><StyledName id={id} style={{ color: C.text, fontSize: 20, fontFamily: FONT.display }}>Aa</StyledName></View>;
   return (
     <View style={[st.cosThumb, { overflow: 'hidden', borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.06)' }]}>
-      {id ? <ProfileBanner id={id} height={52} style={StyleSheet.absoluteFill} /> : <Icon name="image-off-outline" size={20} color={C.sub} />}
+      {id ? <ProfileBanner id={id} height={52} fade={false} style={StyleSheet.absoluteFill} /> : <Icon name="image-off-outline" size={20} color={C.sub} />}
     </View>
   );
 }

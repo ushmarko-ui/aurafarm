@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, Animated, StyleSheet, Image, ActivityIndicator, Platform, ScrollView, Modal } from 'react-native';
-import { useLoop } from './motion';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { View, Text, Pressable, Animated, Easing, StyleSheet, Image, ActivityIndicator, Platform, ScrollView, Modal } from 'react-native';
+import Svg, { Defs, RadialGradient as SvgRadial, LinearGradient as SvgLinear, Stop, Rect, Mask } from 'react-native-svg';
+import { useLoop, useReduceMotion } from './motion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect';
@@ -141,45 +142,233 @@ export function Avatar({ person, name, aura = 0, size = 40, halo = true, breathe
   return <Halo size={size} intensity={auraIntensity(lvl)} breathe={breathe}>{withBadge}</Halo>;
 }
 
-// cadre acheté en boutique : un anneau en dégradé qui tourne autour de la photo.
+// cadre acheté en boutique : un anneau en dégradé qui tourne autour de la photo, avec son effet :
+// Flammes : un second anneau à contre-sens qui crépite et une onde de chaleur ;
+// Éclair : des flashs blancs et des étincelles qui jaillissent tout autour ;
+// Couronne : des éclats qui scintillent et la couronne qui flotte.
 // Il déborde un peu de la photo sans changer sa place dans la page (marge négative).
+const FRAME_FX = { flammes: { spin: 2600, pulse: 1100 }, eclair: { spin: 1700, pulse: 2400 }, couronne: { spin: 7000, pulse: 2600 } };
+const ARC_SPARKS = [0.1, 0.27, 0.43, 0.6, 0.76, 0.9]; // moment du flash de chaque étincelle (sur un tour d'animation)
 function FrameRing({ frame, size, children }) {
-  const spin = useLoop(5000, { linear: true });
+  const fx = FRAME_FX[frame.id] || { spin: 5000, pulse: 2000 };
+  const spin = useLoop(fx.spin, { linear: true });
+  const back = useLoop(Math.round(fx.spin * 1.7), { linear: true });
+  const pulse = useLoop(fx.pulse, { linear: true });
+  const bob = useLoop(1400, { enabled: !!frame.crown });
   const ring = Math.max(2, Math.round(size * 0.08));
   const outer = size + ring * 2;
+  const round = { position: 'absolute', width: outer, height: outer, borderRadius: outer / 2 };
+  const turn = (v, dir = 1) => ({ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${360 * dir}deg`] }) });
+  const glow = frame.glow || frame.colors[0];
+  // l'onde qui s'échappe de l'anneau et s'efface
+  const wave = (
+    <Animated.View pointerEvents="none" style={[round, { borderWidth: Math.max(1.5, ring * 0.7), borderColor: glow,
+      opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [frame.id === 'eclair' ? 0.5 : 0.8, 0] }),
+      transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, frame.id === 'flammes' ? 1.28 : 1.4] }) }] }]} />
+  );
   return (
     <View style={{ width: outer, height: outer, margin: -ring, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.View pointerEvents="none" style={{ position: 'absolute', width: outer, height: outer, borderRadius: outer / 2, overflow: 'hidden', transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+      {wave}
+      <Animated.View pointerEvents="none" style={[round, { overflow: 'hidden', transform: [turn(spin)] }]}>
         <LinearGradient colors={frame.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }} />
       </Animated.View>
+      {frame.id === 'flammes' && (
+        // second anneau qui tourne dans l'autre sens et vacille : la flamme crépite
+        <Animated.View pointerEvents="none" style={[round, { overflow: 'hidden', transform: [turn(back, -1)],
+          opacity: pulse.interpolate({ inputRange: [0, 0.2, 0.35, 0.55, 0.7, 0.85, 1], outputRange: [0.2, 0.75, 0.35, 0.9, 0.3, 0.7, 0.2] }) }]}>
+          <LinearGradient colors={['#FFF3B0', 'rgba(255,61,0,0)', '#FF3D00', 'rgba(255,214,0,0)']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1 }} />
+        </Animated.View>
+      )}
+      {frame.id === 'eclair' && (
+        // flash blanc, deux fois par tour, comme un arc électrique
+        <Animated.View pointerEvents="none" style={[round, { backgroundColor: '#E6FFFF',
+          opacity: pulse.interpolate({ inputRange: [0, 0.04, 0.07, 0.1, 0.13, 0.55, 0.58, 0.61, 1], outputRange: [0, 0.95, 0.1, 0.8, 0, 0, 0.9, 0, 0] }) }]} />
+      )}
+      {/* fond opaque sous la photo : l'anneau ne se voit pas à travers une photo absente ou transparente */}
+      <View pointerEvents="none" style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: '#0D0B14' }} />
       {children}
+      {frame.id === 'eclair' && ARC_SPARKS.map((at, i) => {
+        const a = (i / ARC_SPARKS.length) * Math.PI * 2 + 0.4;
+        const d = Math.max(3, Math.round(size * 0.09));
+        const r = outer / 2;
+        return (
+          <Animated.View key={i} pointerEvents="none" style={{ position: 'absolute', width: d, height: d, borderRadius: d / 2, backgroundColor: i % 2 ? '#FFFFFF' : '#18FFFF',
+            left: r + Math.cos(a) * r - d / 2, top: r + Math.sin(a) * r - d / 2,
+            shadowColor: '#18FFFF', shadowOpacity: 1, shadowRadius: 4,
+            opacity: pulse.interpolate({ inputRange: [0, at - 0.06, at, at + 0.08, 1], outputRange: [0, 0, 1, 0, 0] }),
+            transform: [{ scale: pulse.interpolate({ inputRange: [0, at - 0.06, at, at + 0.08, 1], outputRange: [0.3, 0.3, 1.4, 0.6, 0.3] }) },
+              { translateX: pulse.interpolate({ inputRange: [0, at, at + 0.08, 1], outputRange: [0, 0, Math.cos(a) * d, 0] }) },
+              { translateY: pulse.interpolate({ inputRange: [0, at, at + 0.08, 1], outputRange: [0, 0, Math.sin(a) * d, 0] }) }] }} />
+        );
+      })}
+      {frame.crown && [0.15, 0.4, 0.65, 0.9].map((at, i) => {
+        // éclats dorés qui scintillent sur l'anneau
+        const a = [-2.4, -0.6, 0.9, 2.4][i];
+        const d = Math.max(5, Math.round(size * 0.14));
+        const r = outer / 2;
+        return (
+          <Animated.View key={i} pointerEvents="none" style={{ position: 'absolute', width: d, height: d, left: r + Math.cos(a) * r - d / 2, top: r + Math.sin(a) * r - d / 2,
+            opacity: pulse.interpolate({ inputRange: [0, Math.max(0.001, at - 0.12), at, Math.min(0.999, at + 0.12), 1], outputRange: [0, 0, 1, 0, 0] }),
+            transform: [{ scale: pulse.interpolate({ inputRange: [0, Math.max(0.001, at - 0.12), at, Math.min(0.999, at + 0.12), 1], outputRange: [0.2, 0.2, 1, 0.2, 0.2] }) }, { rotate: '45deg' }] }}>
+            <View style={{ position: 'absolute', left: d * 0.42, top: 0, width: d * 0.16, height: d, backgroundColor: '#FFF8E1', borderRadius: d }} />
+            <View style={{ position: 'absolute', top: d * 0.42, left: 0, height: d * 0.16, width: d, backgroundColor: '#FFF8E1', borderRadius: d }} />
+          </Animated.View>
+        );
+      })}
       {frame.crown && (
-        <View pointerEvents="none" style={{ position: 'absolute', top: -Math.round(size * 0.3), alignSelf: 'center' }}>
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: -Math.round(size * 0.3), alignSelf: 'center',
+          transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -Math.max(2, size * 0.05)] }) }, { rotate: bob.interpolate({ inputRange: [0, 1], outputRange: ['-4deg', '4deg'] }) }] }}>
           <Icon name="crown" size={Math.max(12, Math.round(size * 0.4))} color="#FFD54F" />
-        </View>
+        </Animated.View>
       )}
     </View>
   );
 }
 
-// pseudo stylé acheté en boutique : couleur et lueur à ajouter au style du nom
+// pseudo stylé acheté en boutique : couleur et lueur à ajouter au style du nom (version fixe)
 export function nameStyle(person) {
   const n = nameStyleById(person?.nameStyle);
   return n ? { color: n.color, textShadowColor: n.glow, textShadowRadius: 10, textShadowOffset: { width: 0, height: 0 } } : null;
 }
 
-// bannière achetée en boutique : le fond en haut de la fiche profil
-const STARS = [[8, 22], [18, 64], [27, 35], [36, 78], [45, 18], [55, 52], [63, 30], [72, 70], [81, 40], [90, 15], [94, 60], [12, 85], [50, 88], [68, 10]];
-export function ProfileBanner({ id, height = 110, style }) {
+// les effets animés des pseudos : Doré = un reflet qui passe, Néon = un néon qui grésille, Feu = une flamme qui danse
+const NAME_FX = {
+  dore: { ms: 2600,
+    color: { inputRange: [0, 0.4, 0.5, 0.6, 1], outputRange: ['#FFC94A', '#FFC94A', '#FFFBEA', '#FFC94A', '#FFC94A'] },
+    radius: { inputRange: [0, 0.4, 0.5, 0.6, 1], outputRange: [6, 6, 22, 6, 6] } },
+  neon: { ms: 3200,
+    color: { inputRange: [0, 0.1, 0.11, 0.13, 0.14, 0.16, 0.17, 0.62, 0.63, 0.65, 1], outputRange: ['#7DF9FF', '#7DF9FF', '#1E5A66', '#7DF9FF', '#1E5A66', '#1E5A66', '#7DF9FF', '#7DF9FF', '#2A7C88', '#7DF9FF', '#7DF9FF'] },
+    radius: { inputRange: [0, 0.1, 0.11, 0.13, 0.14, 0.16, 0.17, 0.62, 0.63, 0.65, 1], outputRange: [14, 14, 0, 14, 0, 0, 16, 14, 2, 14, 14] } },
+  feu: { ms: 1500,
+    color: { inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: ['#FF7A2F', '#FFB347', '#FF5A1F', '#FFD36B', '#FF7A2F'] },
+    shadow: { inputRange: [0, 0.33, 0.66, 1], outputRange: ['#FF3D00', '#FF8F00', '#FF1744', '#FF3D00'] },
+    radius: { inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [8, 16, 10, 18, 8] } },
+};
+// une seule horloge par effet, partagée par tous les pseudos à l'écran, arrêtée quand plus personne ne l'utilise
+const nameClocks = {};
+const nameClock = (id) => {
+  if (!nameClocks[id]) nameClocks[id] = { v: new Animated.Value(0), n: 0, anim: null };
+  return nameClocks[id];
+};
+function holdNameClock(id, ms) {
+  const c = nameClock(id);
+  c.n += 1;
+  if (c.n === 1) {
+    c.v.setValue(0);
+    c.anim = Animated.loop(Animated.timing(c.v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: false }));
+    c.anim.start();
+  }
+  return () => {
+    c.n -= 1;
+    if (c.n === 0 && c.anim) { c.anim.stop(); c.anim = null; }
+  };
+}
+function useNameClock(id, ms, on) {
+  useEffect(() => (on ? holdNameClock(id, ms) : undefined), [id, ms, on]);
+  return nameClock(id).v;
+}
+
+// le nom d'une personne avec son pseudo stylé animé. id : forcer un style (aperçu de la boutique).
+export function StyledName({ person, id, style, children, ...rest }) {
+  const n = nameStyleById(id !== undefined ? id : person?.nameStyle);
+  const fx = n ? NAME_FX[n.id] : null;
+  const reduce = useReduceMotion();
+  const v = useNameClock(n?.id || 'aucun', fx?.ms || 1000, !!fx && !reduce);
+  if (!n) return <Text style={style} {...rest}>{children}</Text>;
+  if (!fx || reduce) return <Text style={[style, nameStyle({ nameStyle: n.id })]} {...rest}>{children}</Text>;
+  const live = Platform.OS === 'web'
+    // sur le web, la lueur animée n'est pas prise en compte : lueur fixe, couleur animée
+    ? [nameStyle({ nameStyle: n.id }), { color: v.interpolate(fx.color) }]
+    : {
+        color: v.interpolate(fx.color),
+        textShadowColor: fx.shadow ? v.interpolate(fx.shadow) : n.glow,
+        textShadowRadius: v.interpolate(fx.radius),
+        textShadowOffset: { width: 0, height: 0 },
+      };
+  return <Animated.Text style={[style, live]} {...rest}>{children}</Animated.Text>;
+}
+
+// bannière achetée en boutique : le fond en haut de la fiche profil.
+// Des couleurs vives, des halos de lumière qui dérivent, et un fondu vers le bas (fade) qui se mêle au fond de l'écran.
+const STARS = [[8, 18], [18, 52], [27, 28], [36, 64], [45, 14], [55, 44], [63, 24], [72, 58], [81, 34], [90, 12], [94, 48], [12, 70], [50, 72], [68, 8], [32, 40], [86, 66]];
+// les halos débordent sur les côtés : en dérivant, ils ne laissent jamais de bord visible
+const st_wide = { position: 'absolute', top: 0, bottom: 0, left: -40, right: -40 };
+function BannerGlow({ uid, color, cx, cy, r, opacity = 0.85 }) {
+  return (
+    <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+      <Defs>
+        <SvgRadial id={uid} cx={cx} cy={cy} r={r} gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={color} stopOpacity={opacity} />
+          <Stop offset="0.45" stopColor={color} stopOpacity={opacity * 0.4} />
+          <Stop offset="1" stopColor={color} stopOpacity={0} />
+        </SvgRadial>
+      </Defs>
+      <Rect x="0" y="0" width="100" height="100" fill={`url(#${uid})`} />
+    </Svg>
+  );
+}
+export function ProfileBanner({ id, height = 110, style, fade = true }) {
   const b = bannerById(id);
+  const uid = 'bn' + useId().replace(/[^a-zA-Z0-9]/g, '');
+  const drift = useLoop(b?.waves ? 5200 : 8000, { enabled: !!b });
+  const slide = useLoop(4200, { linear: true, enabled: !!b?.waves });
+  const tw1 = useLoop(1500, { enabled: !!b?.stars });
+  const tw2 = useLoop(2300, { enabled: !!b?.stars, delay: 500 });
   if (!b) return null;
+  const [c0, c1, c2] = b.colors;
+  const [g0, g1] = b.glows || [c0, c2];
+  const sway = (px) => ({ transform: [{ translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [-px, px] }) }] });
   return (
     <View pointerEvents="none" style={[{ height, overflow: 'hidden' }, style]}>
-      <LinearGradient colors={b.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      {b.stars && STARS.map(([x, y], i) => (
-        <View key={i} style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, width: i % 3 ? 2 : 3, height: i % 3 ? 2 : 3, borderRadius: 2, backgroundColor: '#fff', opacity: i % 2 ? 0.6 : 0.95 }} />
+      {/* le dégradé principal, qui s'efface vers le bas */}
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+        <Defs>
+          <SvgLinear id={uid + 'c'} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={c0} />
+            <Stop offset="0.5" stopColor={c1} />
+            <Stop offset="1" stopColor={c2} />
+          </SvgLinear>
+          <SvgLinear id={uid + 'f'} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#fff" stopOpacity={1} />
+            <Stop offset={fade ? '0.45' : '1'} stopColor="#fff" stopOpacity={1} />
+            <Stop offset="1" stopColor="#fff" stopOpacity={fade ? 0 : 1} />
+          </SvgLinear>
+          <Mask id={uid + 'm'} x="0" y="0" width="100" height="100" maskUnits="userSpaceOnUse">
+            <Rect x="0" y="0" width="100" height="100" fill={`url(#${uid}f)`} />
+          </Mask>
+        </Defs>
+        <Rect x="0" y="0" width="100" height="100" fill={`url(#${uid}c)`} mask={`url(#${uid}m)`} />
+      </Svg>
+      {/* deux halos de lumière qui dérivent doucement */}
+      <Animated.View style={[st_wide, sway(18)]}>
+        <BannerGlow uid={uid + 'g0'} color={g0} cx={b.sun ? 74 : 22} cy={b.sun ? 48 : 22} r={b.sun ? 30 : 42} opacity={b.sun ? 0.95 : 0.7} />
+      </Animated.View>
+      <Animated.View style={[st_wide, sway(-14)]}>
+        <BannerGlow uid={uid + 'g1'} color={g1} cx={b.sun ? 20 : 80} cy={30} r={40} opacity={0.6} />
+      </Animated.View>
+      {b.sun && (
+        // le soleil, posé sur l'horizon, qui respire
+        <Animated.View style={{ position: 'absolute', left: '74%', top: '48%', width: 26, height: 26, marginLeft: -13, marginTop: -13, borderRadius: 13, backgroundColor: '#FFF4C2',
+          opacity: drift.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }),
+          transform: [{ scale: drift.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.12] }) }] }} />
+      )}
+      {b.waves && [0, 0.5].map((off, i) => (
+        // reflets de lumière qui traversent, comme sous l'eau
+        <Animated.View key={i} style={{ position: 'absolute', top: 0, bottom: 0, width: 70, left: 0,
+          transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-120 + off * 300, 480 + off * 300] }) }, { skewX: '-24deg' }] }}>
+          <LinearGradient colors={['rgba(255,255,255,0.32)', 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0)']} locations={[0, 0.5, 0.85]} style={{ flex: 1 }} />
+        </Animated.View>
       ))}
-      <LinearGradient colors={['transparent', 'rgba(0,0,0,0.45)']} style={StyleSheet.absoluteFill} />
+      {b.stars && STARS.map(([x, y], i) => {
+        const big = i % 4 === 0;
+        const v = i % 2 ? tw1 : tw2;
+        return (
+          <Animated.View key={i} style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, width: big ? 3.5 : 2, height: big ? 3.5 : 2, borderRadius: 2, backgroundColor: '#fff',
+            shadowColor: '#fff', shadowOpacity: big ? 1 : 0, shadowRadius: 4,
+            opacity: v.interpolate({ inputRange: [0, 1], outputRange: i % 3 ? [0.25, 1] : [1, 0.3] }),
+            transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: big ? [0.7, 1.4] : [1, 1] }) }] }} />
+        );
+      })}
     </View>
   );
 }
@@ -452,7 +641,7 @@ function PostCardInner({ post, onLike, onDelete, onReport, onKeep, featured = fa
           <Avatar person={author} size={34} />
         </Pressable>
         <Pressable onPress={() => openProfile(post.user)} style={{ flex: 1, marginLeft: 12 }} accessibilityRole="button" accessibilityLabel={t('Voir le profil de {name}', { name: author.name })}>
-          <Text style={[s.name, nameStyle(author)]} numberOfLines={1}>{author.name} <Text style={s.handle}>{author.handle}</Text></Text>
+          <StyledName person={author} style={s.name} numberOfLines={1}>{author.name} <Text style={s.handle}>{author.handle}</Text></StyledName>
           <Text style={s.meta} numberOfLines={1}>{t(titleFor(authorAura).name)}, {timeAgo(post.date)}</Text>
         </Pressable>
         {zoomPhoto && <PhotoZoom uri={author.photo} onClose={() => setZoomPhoto(false)} />}

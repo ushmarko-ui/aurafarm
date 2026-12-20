@@ -20,15 +20,20 @@ export function useLoop(duration, { enabled = true, linear = false, delay = 0 } 
   useEffect(() => {
     if (!enabled || reduce) { v.setValue(0); return; }
     const ease = linear ? Easing.linear : Easing.inOut(Easing.sin);
+    // en continu : 0 → 1 puis retour instantané à 0. (Une boucle d'une seule animation
+    // s'arrête après le premier tour sur le web : la séquence de deux étapes, elle, boucle partout.)
     const steps = linear
-      ? [Animated.timing(v, { toValue: 1, duration, easing: ease, useNativeDriver: true })]
+      ? [
+          Animated.timing(v, { toValue: 1, duration, easing: ease, useNativeDriver: true }),
+          Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: true }),
+        ]
       : [
           Animated.timing(v, { toValue: 1, duration, easing: ease, useNativeDriver: true }),
           Animated.timing(v, { toValue: 0, duration, easing: ease, useNativeDriver: true }),
         ];
     let anim;
     const t = setTimeout(() => {
-      anim = Animated.loop(steps.length > 1 ? Animated.sequence(steps) : steps[0]);
+      anim = Animated.loop(Animated.sequence(steps));
       anim.start();
     }, delay);
     return () => { clearTimeout(t); anim && anim.stop(); };

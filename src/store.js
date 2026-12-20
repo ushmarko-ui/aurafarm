@@ -59,6 +59,13 @@ function removePhotos(urls) {
   return paths.length ? supabase.storage.from('photos').remove(paths) : Promise.resolve();
 }
 
+// limite atteinte : dans combien de temps on pourra reposter
+const limitMsg = (nextAt) => {
+  const ms = Math.max(0, (nextAt || Date.now()) - Date.now());
+  const h = Math.floor(ms / 3600000), m = Math.ceil((ms % 3600000) / 60000);
+  const wait = h > 0 ? t('{h} h {m} min', { h, m }) : t('{m} min', { m: Math.max(1, m) });
+  return t('Tu as déjà posté 3 exploits ces dernières 24 h. Prochain post possible dans {wait}.', { wait });
+};
 const DUPLICATE_MSG = 'Cette photo a déjà été postée sur AuraFarm. Poste ta propre photo de ton exploit.';
 
 export const USERNAME_RE = /^[a-z0-9._]{3,20}$/;
@@ -331,6 +338,9 @@ function useOnlineStore() {
   // photos : 1 à 3 photos (uri locales), dans l'ordre du carrousel
   const publish = async ({ cat, title, photos, place, coords, verified, caption }) => {
     // une des photos déjà postée sur AuraFarm ? (vérifié avant l'envoi, puis de nouveau par la base)
+    // 3 posts par 24 h (vérifié aussi par la base)
+    const q = await postQuota();
+    if (q && q.left <= 0) throw new Error(limitMsg(q.nextAt));
     const hashes = await Promise.all(photos.map((uri) => photoHash(uri)));
     for (const h of hashes.filter(Boolean)) {
       const { data: seen } = await supabase.rpc('photo_seen', { h });
@@ -355,9 +365,18 @@ function useOnlineStore() {
     }
     if (e) {
       removePhotos(urls);
+      if (/LIMITE_POSTS/.test(e.message)) throw new Error(limitMsg((await postQuota())?.nextAt));
       throw new Error(/PHOTO_DEJA_POSTEE/.test(e.message) ? t(DUPLICATE_MSG) : frError(e));
     }
     await load();
+  };
+
+  // posts qu'il me reste sur les 24 dernières heures (null si la base n'a pas encore la limite)
+  const postQuota = async () => {
+    const { data: q, error: e } = await supabase.rpc('post_quota');
+    const r = Array.isArray(q) ? q[0] : q;
+    if (e || !r) return null;
+    return { left: r.posts_left, nextAt: r.next_at ? new Date(r.next_at).getTime() : null };
   };
 
   // supprimer un post : le sien, ou n'importe lequel pour un admin (modération).
@@ -572,7 +591,7 @@ function useOnlineStore() {
 
   return {
     status, error, refreshing, ...derived, purchaseReturn, clearPurchaseReturn, buy, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
-    report, keepPost, updateProfile, profileId, openProfile, closeProfile, myCounts, profileCounts, commentsOf, addComment, deleteComment, setTheme, equipCosmetic,
+    report, keepPost, updateProfile, profileId, openProfile, closeProfile, myCounts, profileCounts, commentsOf, addComment, deleteComment, setTheme, equipCosmetic, postQuota,
     refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };

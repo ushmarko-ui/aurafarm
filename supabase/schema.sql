@@ -643,3 +643,47 @@ begin
   return new;
 end;
 $$;
+
+-- ─── Limite : 3 posts par 24 heures ────────────────────────────────────
+-- Chaque publication est notée ici (même si le post est supprimé ensuite : supprimer puis
+-- reposter ne redonne pas de place). Une place se libère 24 h après chaque publication.
+create table if not exists public.post_log (
+  user_id uuid not null references public.profiles on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists post_log_user_idx on public.post_log (user_id, created_at desc);
+alter table public.post_log enable row level security; -- aucune policy : seulement via les fonctions
+revoke all on public.post_log from anon, authenticated;
+
+-- combien de posts il me reste, et quand la prochaine place se libère
+create or replace function public.post_quota()
+returns table (posts_left int, next_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select greatest(0, 3 - count(*))::int,
+         case when count(*) >= 3 then min(created_at) + interval '24 hours' end
+    from (select created_at from public.post_log
+           where user_id = auth.uid() and created_at > now() - interval '24 hours'
+           order by created_at desc limit 3) l;
+$$;
+revoke execute on function public.post_quota() from public, anon;
+grant execute on function public.post_quota() to authenticated;
+
+create or replace function public.check_new_post()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  new.flagged := false;
+  new.review_ok := false;
+  new.views := 0; -- personne ne choisit son nombre de vues
+  new.boosted_until := null; -- le boost ne s'obtient qu'en payant
+  if (select count(*) from public.post_log
+       where user_id = new.user_id and created_at > now() - interval '24 hours') >= 3 then
+    raise exception 'LIMITE_POSTS';
+  end if;
+  if exists (select 1 from unnest(coalesce(new.phashes, array[new.phash])) x
+              where x is not null and public.photo_seen(x)) then
+    raise exception 'PHOTO_DEJA_POSTEE';
+  end if;
+  insert into public.post_log (user_id) values (new.user_id);
+  return new;
+end;
+$$;
