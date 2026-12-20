@@ -78,29 +78,32 @@ export const passwordOk = (p) => PASSWORD_RULES.every((r) => r.ok(p));
 function useOnlineStore() {
   const [status, setStatus] = useState('loading'); // loading | signedOut | ready
   const [uid, setUid] = useState(null);
-  const [data, setData] = useState({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [], profileViews: [] });
+  const [data, setData] = useState({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [], profileViews: [], comments: [] });
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const uidRef = useRef(null);
 
   const load = useCallback(async () => {
-    const [pr0, po, li, fr, pu, re, pv] = await Promise.all([
+    const [pr0, po, li, fr, pu, re, pv, cm] = await Promise.all([
       supabase.from('profiles').select('id, username, name, avatar_url, bio, is_ultimate, is_admin'),
       supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('likes').select('post_id, user_id, created_at'),
       supabase.from('friendships').select('requester, addressee, status'),
       supabase.from('purchases').select('item'),
-      supabase.from('reports').select('post_id, user_id'),
+      supabase.from('reports').select('post_id, user_id, reason'),
       supabase.from('profile_views').select('viewer, viewed_at').order('viewed_at', { ascending: false }).limit(100),
+      supabase.from('comments').select('id, post_id, user_id, body, created_at').order('created_at', { ascending: true }).limit(5000),
     ]);
     // base pas encore mise à jour (colonne bio absente) : on charge les profils sans la bio
     const pr = pr0.error && /bio/.test(pr0.error.message)
       ? await supabase.from('profiles').select('id, username, name, avatar_url, is_ultimate, is_admin')
       : pr0;
+    // (colonne « reason » pas encore créée : on relit les signalements sans elle)
+    const reports = re.error && /reason/.test(re.error.message) ? await supabase.from('reports').select('post_id, user_id') : re;
     const err = pr.error || po.error || li.error || fr.error;
     if (err) throw err;
     // (si la table des achats n'existe pas encore, la boutique reste simplement vide)
-    setData({ profiles: pr.data, posts: po.data, likes: li.data, friendships: fr.data, purchases: pu.error ? [] : pu.data, reports: re.error ? [] : re.data, profileViews: pv.error ? [] : pv.data });
+    setData({ profiles: pr.data, posts: po.data, likes: li.data, friendships: fr.data, purchases: pu.error ? [] : pu.data, reports: reports.error ? [] : reports.data, profileViews: pv.error ? [] : pv.data, comments: cm.error ? [] : cm.data });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -117,7 +120,7 @@ function useOnlineStore() {
       if (id === uidRef.current && id) return; // simple rafraîchissement du jeton
       uidRef.current = id;
       setUid(id);
-      if (!id) { setStatus('signedOut'); setData({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [], profileViews: [] }); return; }
+      if (!id) { setStatus('signedOut'); setData({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [], profileViews: [], comments: [] }); return; }
       setStatus('loading');
       try { await load(); setError(null); } catch (e) { setError(frError(e)); }
       if (alive) setStatus('ready');
@@ -149,6 +152,7 @@ function useOnlineStore() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'likes' }, tick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, tick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profile_views' }, tick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, tick)
       .subscribe();
     let stop;
     if (Platform.OS === 'web') {
@@ -170,11 +174,17 @@ function useOnlineStore() {
     for (const p of data.posts) baseAura[p.user_id] = (baseAura[p.user_id] || 0) + (catById(p.cat)?.base || 0);
     const byPost = {};
     for (const l of data.likes) (byPost[l.post_id] = byPost[l.post_id] || []).push(l.user_id);
+    const commentCount = {};
+    for (const c of data.comments) commentCount[c.post_id] = (commentCount[c.post_id] || 0) + 1;
 
     const iAmAdmin = !!data.profiles.find((pr) => pr.id === uid)?.is_admin;
     const myReports = new Set(data.reports.filter((r) => r.user_id === uid).map((r) => r.post_id));
     const reportCount = {};
-    for (const r of data.reports) reportCount[r.post_id] = (reportCount[r.post_id] || 0) + 1;
+    const offTopic = {}; // signalements « rien à voir avec l'aura »
+    for (const r of data.reports) {
+      reportCount[r.post_id] = (reportCount[r.post_id] || 0) + 1;
+      if (r.reason === 'hors_sujet') offTopic[r.post_id] = (offTopic[r.post_id] || 0) + 1;
+    }
 
     // un post signalé n'est plus visible que par son auteur et par l'admin
     const posts = data.posts.filter((p) => !p.flagged || p.user_id === uid || iAmAdmin).map((p) => {
@@ -184,12 +194,13 @@ function useOnlineStore() {
         id: p.id, user: mapId(p.user_id), cat: p.cat, title: p.title, caption: p.caption, place: p.place,
         coords: p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null,
         verified: p.lat != null && p.loc_verified !== false,
-        flagged: !!p.flagged, reportedByMe: myReports.has(p.id), reports: reportCount[p.id] || 0,
+        flagged: !!p.flagged, reportedByMe: myReports.has(p.id), reports: reportCount[p.id] || 0, offTopicReports: offTopic[p.id] || 0,
         photo: p.photo_url, photos: p.photos?.length ? p.photos : (p.photo_url ? [p.photo_url] : []),
         mine: p.user_id === uid, date: new Date(p.created_at).getTime(),
         likes, weightedLikes: likers.reduce((s, u) => s + likeWeight(baseAura[u] || 0), 0),
         liked: likers.includes(uid),
         likerIds: likers.map(mapId), // pour la liste « qui a liké »
+        comments: commentCount[p.id] || 0,
       };
     });
 
@@ -226,7 +237,10 @@ function useOnlineStore() {
     for (const p of posts) if (p.mine) myPostById[p.id] = p;
     const notifications = data.likes
       .filter((l) => myPostById[l.post_id] && l.user_id !== uid && people[l.user_id])
-      .map((l) => ({ id: l.post_id + l.user_id, person: people[l.user_id], post: myPostById[l.post_id], at: l.created_at ? new Date(l.created_at).getTime() : 0 }))
+      .map((l) => ({ id: l.post_id + l.user_id, kind: 'like', person: people[l.user_id], post: myPostById[l.post_id], at: l.created_at ? new Date(l.created_at).getTime() : 0 }))
+      .concat(data.comments
+        .filter((c) => myPostById[c.post_id] && c.user_id !== uid && people[c.user_id])
+        .map((c) => ({ id: 'c' + c.id, kind: 'comment', text: c.body, person: people[c.user_id], post: myPostById[c.post_id], at: new Date(c.created_at).getTime() })))
       .sort((a, b) => b.at - a.at)
       .slice(0, 80);
     // vues de profil : qui a regardé ton profil (dernière visite de chacun)
@@ -371,8 +385,10 @@ function useOnlineStore() {
   };
 
   // « C'est fake » : un signalement par personne et par post
-  const report = async (postId) => {
-    const { error: e } = await supabase.from('reports').insert({ post_id: postId });
+  // reason : 'fake' (faux exploit) ou 'hors_sujet' (rien à voir avec l'aura)
+  const report = async (postId, reason = 'fake') => {
+    let { error: e } = await supabase.from('reports').insert({ post_id: postId, reason });
+    if (e && /reason/.test(e.message)) ({ error: e } = await supabase.from('reports').insert({ post_id: postId }));
     if (e && !/duplicate|unique/i.test(e.message)) throw new Error(frError(e));
     await load();
   };
@@ -381,6 +397,31 @@ function useOnlineStore() {
     const { error: e } = await supabase.rpc('keep_post', { p: postId });
     if (e) throw new Error(frError(e));
     await load();
+  };
+
+  // commentaires d'un post, du plus ancien au plus récent
+  const commentsOf = useCallback((postId) => {
+    const postOwner = data.posts.find((p) => p.id === postId)?.user_id;
+    const iAmAdmin = !!data.profiles.find((pr) => pr.id === uid)?.is_admin;
+    return data.comments.filter((c) => c.post_id === postId).map((c) => ({
+      id: c.id, body: c.body, at: new Date(c.created_at).getTime(), user: c.user_id === uid ? ME_ID : c.user_id,
+      person: derived.people[c.user_id === uid ? ME_ID : c.user_id],
+      mine: c.user_id === uid, canDelete: c.user_id === uid || postOwner === uid || iAmAdmin,
+    })).filter((c) => c.person);
+  }, [data, uid, derived.people]);
+
+  const addComment = async (postId, text) => {
+    const body = text.trim().slice(0, 500);
+    if (!body) return;
+    const { data: row, error: e } = await supabase.from('comments').insert({ post_id: postId, body }).select('id, post_id, user_id, body, created_at').single();
+    if (e) throw new Error(/relation|does not exist|schema cache/i.test(e.message) ? t('Les commentaires ne sont pas encore activés sur le serveur.') : frError(e));
+    setData((d) => (d.comments.some((c) => c.id === row.id) ? d : { ...d, comments: [...d.comments, row] }));
+  };
+
+  const deleteComment = async (id) => {
+    const { error: e } = await supabase.from('comments').delete().eq('id', id);
+    if (e) throw new Error(frError(e));
+    setData((d) => ({ ...d, comments: d.comments.filter((c) => c.id !== id) }));
   };
 
   // like optimiste : le cœur change tout de suite, la base suit
@@ -510,7 +551,7 @@ function useOnlineStore() {
 
   return {
     status, error, refreshing, ...derived, purchaseReturn, clearPurchaseReturn, buy, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
-    report, keepPost, updateProfile, profileId, openProfile, closeProfile, myCounts, profileCounts,
+    report, keepPost, updateProfile, profileId, openProfile, closeProfile, myCounts, profileCounts, commentsOf, addComment, deleteComment,
     refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };

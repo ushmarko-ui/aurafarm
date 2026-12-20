@@ -529,3 +529,45 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function public.profile_counts(uuid) from public, anon;
 grant execute on function public.profile_counts(uuid) to authenticated;
+
+-- ─── Commentaires ──────────────────────────────────────────────────────
+create table if not exists public.comments (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.posts on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles on delete cascade,
+  body text not null check (char_length(btrim(body)) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists comments_post_idx on public.comments (post_id, created_at);
+alter table public.comments enable row level security;
+
+drop policy if exists "lire les commentaires" on public.comments;
+create policy "lire les commentaires" on public.comments
+  for select to authenticated using (true);
+
+drop policy if exists "commenter" on public.comments;
+create policy "commenter" on public.comments
+  for insert to authenticated with check (user_id = (select auth.uid()));
+
+-- supprimer : l'auteur du commentaire, l'auteur du post, ou l'admin
+drop policy if exists "supprimer un commentaire" on public.comments;
+create policy "supprimer un commentaire" on public.comments
+  for delete to authenticated using (
+    user_id = (select auth.uid())
+    or exists (select 1 from public.posts p where p.id = post_id and p.user_id = (select auth.uid()))
+    or public.is_admin()
+  );
+
+revoke all on public.comments from anon, authenticated;
+grant select, insert, delete on public.comments to authenticated;
+grant select on public.comments to service_role;
+
+do $$
+begin
+  begin alter publication supabase_realtime add table public.comments; exception when duplicate_object then null; end;
+end $$;
+
+-- ─── Raison d'un signalement ───────────────────────────────────────────
+-- fake : faux exploit ; hors_sujet : rien à voir avec l'aura. Les deux comptent pareil pour masquer un post.
+alter table public.reports add column if not exists reason text not null default 'fake'
+  check (reason in ('fake', 'hors_sujet'));

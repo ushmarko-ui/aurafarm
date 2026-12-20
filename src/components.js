@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, Animated, StyleSheet, Image, ActivityIndicator, Platform, ScrollView } from 'react-native';
+import { View, Text, Pressable, Animated, StyleSheet, Image, ActivityIndicator, Platform, ScrollView, Modal } from 'react-native';
 import { useLoop } from './motion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
@@ -11,7 +11,7 @@ import { catById, computeAura, titleFor, auraIntensity, exploitIntensity, timeAg
 import { useStore } from './store';
 import { t, num } from './i18n';
 import { LiquidHeart, HoldToConfirm } from './fx';
-import { LikersSheet, PhotoZoom, PostViewer } from './profile';
+import { LikersSheet, PhotoZoom, PostViewer, CommentsSheet } from './profile';
 const useThemed = themedStyles((t) => makeStyles(t));
 
 // ─── Verre ──────────────────────────────────────────────────────────────
@@ -281,6 +281,40 @@ function ArtLabel({ cat, title, place, verified }) {
   );
 }
 
+// menu du drapeau : pourquoi signaler ce post
+function ReportMenu({ onPick, onClose }) {
+  const { C, st: s } = useThemed();
+  const options = [
+    ['fake', 'emoticon-confused-outline', t('C’est fake'), t('L’exploit est faux ou la photo n’est pas la sienne.')],
+    ['hors_sujet', 'help-circle-outline', t('Rien à voir avec l’aura'), t('Ce n’est pas un exploit : selfie, mème, pub…')],
+  ];
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 22 }} accessibilityLabel={t('Fermer')}>
+        <Pressable onPress={() => {}} style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }}>
+          <Glass radius={26} style={{ padding: 18 }}>
+            <Text style={{ color: C.text, fontSize: 18, fontFamily: FONT.display, marginBottom: 4 }}>{t('Signaler ce post')}</Text>
+            <Text style={[s.meta, { marginBottom: 10 }]}>{t('Après 3 signalements, le post est masqué jusqu’à ce qu’un admin le vérifie.')}</Text>
+            {options.map(([id, icon, label, hint]) => (
+              <Pressable key={id} onPress={() => onPick(id)} accessibilityRole="button"
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 12, borderRadius: 16, marginTop: 6, backgroundColor: pressed ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.06)' })}>
+                <Icon name={icon} size={24} color={C.aura} />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={{ color: C.text, fontWeight: '700', fontSize: 15 }}>{label}</Text>
+                  <Text style={s.meta}>{hint}</Text>
+                </View>
+              </Pressable>
+            ))}
+            <Pressable onPress={onClose} style={{ alignSelf: 'center', marginTop: 14 }} hitSlop={10} accessibilityRole="button">
+              <Text style={{ color: C.sub, fontWeight: '600' }}>{t('Annuler')}</Text>
+            </Pressable>
+          </Glass>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = false }) {
   const { C, st: s } = useThemed();
   const { people, openProfile } = useStore();
@@ -301,19 +335,15 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
     setDeleting(true);
     try { await onDelete(post.id); } catch (e) { setDeleting(false); setConfirmDel(false); }
   };
-  // signalement « C'est fake » : même geste, maintenir pour confirmer
-  const [confirmRep, setConfirmRep] = useState(false);
-  useEffect(() => {
-    if (!confirmRep) return undefined;
-    const id = setTimeout(() => setConfirmRep(false), 6000);
-    return () => clearTimeout(id);
-  }, [confirmRep]);
-  const rep = async () => {
-    try { await onReport(post.id); } catch (e) { /* réessaiera plus tard */ }
-    setConfirmRep(false);
+  // signalement : le drapeau ouvre un petit menu avec la raison (fake, ou rien à voir avec l'aura)
+  const [reportMenu, setReportMenu] = useState(false);
+  const rep = async (reason) => {
+    setReportMenu(false);
+    try { await onReport(post.id, reason); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); } catch { /* réessaiera plus tard */ }
   };
   const [keeping, setKeeping] = useState(false);
-  const [showLikers, setShowLikers] = useState(false); // liste « qui a liké » (en touchant le nombre de likes)
+  const [showLikers, setShowLikers] = useState(false);
+  const [showComments, setShowComments] = useState(false); // liste « qui a liké » (en touchant le nombre de likes)
   const pop = useRef(new Animated.Value(1)).current;
   const float = useRef(new Animated.Value(0)).current;
 
@@ -381,21 +411,21 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
         {!!onReport && (
           post.reportedByMe
             ? <Icon name="flag" size={20} color={C.dim} style={{ marginLeft: 10 }} accessibilityLabel={t('Tu as signalé ce post')} />
-            : confirmRep
-              ? <HoldToConfirm label={t('Maintiens pour signaler')} doneLabel={t('Signalé')} onConfirm={rep} style={{ marginLeft: 8 }} />
-              : <Pressable onPress={() => setConfirmRep(true)} hitSlop={8} style={{ marginLeft: 10 }} accessibilityRole="button" accessibilityLabel={t('Signaler : c’est fake')}>
-                  <Icon name="flag-outline" size={20} color={C.dim} />
-                </Pressable>
+            : <Pressable onPress={() => setReportMenu(true)} hitSlop={8} style={{ marginLeft: 10 }} accessibilityRole="button" accessibilityLabel={t('Signaler ce post')}>
+                <Icon name="flag-outline" size={20} color={C.dim} />
+              </Pressable>
         )}
       </View>
+      {reportMenu && <ReportMenu onPick={rep} onClose={() => setReportMenu(false)} />}
 
       {showLikers && <LikersSheet post={post} onClose={() => setShowLikers(false)} />}
+      {showComments && <CommentsSheet postId={post.id} onClose={() => setShowComments(false)} />}
       {post.flagged && (
         <View style={s.flagBar}>
           <Icon name="flag" size={16} color="#FFB224" />
           <Text style={[s.meta, { flex: 1, marginLeft: 8, color: C.text, lineHeight: 18 }]}>
             {onKeep
-              ? t('Signalé comme fake ({n} signalements). Garde-le, ou supprime-le avec la poubelle.', { n: post.reports })
+              ? t('Signalé {n} fois (fake : {fake}, rien à voir avec l’aura : {off}). Garde-le, ou supprime-le avec la poubelle.', { n: post.reports, fake: post.reports - (post.offTopicReports || 0), off: post.offTopicReports || 0 })
               : t('Signalé par la communauté. Ce post ne rapporte pas d’aura tant qu’il n’est pas vérifié.')}
           </Text>
           {!!onKeep && (
@@ -426,6 +456,10 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
             >
               {t('✦ aura')}
             </Animated.Text>
+          </Pressable>
+          <Pressable onPress={() => setShowComments(true)} style={[s.likeBtn, { marginLeft: 18 }]} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Commentaires')}>
+            <Icon name="comment-outline" size={23} color={C.text} />
+            <Text style={s.likeCount}>{num(post.comments || 0)}</Text>
           </Pressable>
           <View style={{ flex: 1 }} />
           <Pressable onPress={() => setOpen(!open)} hitSlop={8}>

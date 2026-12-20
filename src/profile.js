@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, Modal, ScrollView, Image, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, Modal, ScrollView, Image, StyleSheet, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { themedStyles, FONT } from './theme';
@@ -169,6 +169,7 @@ export function NotifBell() {
 function NotifSheet({ items, lastSeen, onClose }) {
   const { C, st } = useThemed();
   const { openProfile } = useStore();
+  const [commentsOf, setCommentsOf] = useState(null);
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <View style={st.back}>
@@ -183,11 +184,12 @@ function NotifSheet({ items, lastSeen, onClose }) {
           <ScrollView showsVerticalScrollIndicator={false}>
             {items.length === 0 && <Text style={[st.sub, { textAlign: 'center', marginVertical: 30 }]}>{t('Rien pour l’instant. Quand quelqu’un likera un de tes exploits, tu le verras ici.')}</Text>}
             {items.map((n) => (
-              <Pressable key={n.id} onPress={() => { onClose(); openProfile(n.person.id); }} style={[st.notif, n.at > lastSeen && st.notifNew]} accessibilityRole="button">
+              <Pressable key={n.id} onPress={() => (n.kind === 'comment' ? setCommentsOf(n.post.id) : (onClose(), openProfile(n.person.id)))} style={[st.notif, n.at > lastSeen && st.notifNew]} accessibilityRole="button">
                 <Avatar person={n.person} size={40} halo={false} />
                 <View style={{ flex: 1, marginLeft: 12, marginRight: 10 }}>
                   <Text style={{ color: C.text, lineHeight: 20 }} numberOfLines={3}>
-                    <Text style={{ fontWeight: '800' }}>{n.person.name}</Text> {t('a liké ton exploit')} <Text style={{ fontWeight: '700' }}>« {n.post.title} »</Text>
+                    <Text style={{ fontWeight: '800' }}>{n.person.name}</Text> {n.kind === 'comment' ? t('a commenté ton exploit') : t('a liké ton exploit')} <Text style={{ fontWeight: '700' }}>« {n.post.title} »</Text>
+                    {n.kind === 'comment' && <Text style={{ color: C.sub }}>{'\n'}{n.text}</Text>}
                   </Text>
                   {!!n.at && <Text style={[st.sub, { marginTop: 2 }]}>{timeAgo(n.at)}</Text>}
                 </View>
@@ -197,11 +199,104 @@ function NotifSheet({ items, lastSeen, onClose }) {
           </ScrollView>
         </Glass>
       </View>
+      {!!commentsOf && <CommentsSheet postId={commentsOf} onClose={() => setCommentsOf(null)} />}
     </Modal>
   );
 }
 
 // ─── Qui a liké ce post ────────────────────────────────────────────────
+// ─── Commentaires ──────────────────────────────────────────────────────
+// Fenêtre du bas : la liste des commentaires d'un post et le champ pour écrire.
+// L'auteur d'un commentaire, l'auteur du post et l'admin peuvent le supprimer (deux appuis).
+export function CommentsSheet({ postId, onClose }) {
+  const { C, st } = useThemed();
+  const { commentsOf, addComment, deleteComment, openProfile, posts } = useStore();
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState(null);
+  const [confirmId, setConfirmId] = useState(null);
+  const scroll = React.useRef(null);
+  const list = commentsOf(postId);
+  const post = posts.find((p) => p.id === postId);
+
+  const send = async () => {
+    if (!text.trim() || sending) return;
+    setSending(true);
+    setErr(null);
+    try {
+      await addComment(postId, text);
+      setText('');
+      setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 80);
+    } catch (e) { setErr(e.message); } finally { setSending(false); }
+  };
+  const remove = async (id) => {
+    if (confirmId !== id) { setConfirmId(id); return; }
+    setConfirmId(null);
+    try { await deleteComment(id); } catch (e) { setErr(e.message); }
+  };
+
+  return (
+    <Modal transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Fermer')} />
+        <Glass radius={26} style={st.commentSheet}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+            <Text style={[st.section, { marginTop: 0, flex: 1, marginBottom: 0 }]}>{t('Commentaires')} · {num(list.length)}</Text>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Fermer')}>
+              <Icon name="close" size={22} color={C.sub} />
+            </Pressable>
+          </View>
+          {!!post?.title && <Text style={[st.sub, { marginBottom: 8 }]} numberOfLines={1}>« {post.title} »</Text>}
+          <ScrollView ref={scroll} style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+            onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
+            {list.length === 0 && <Text style={[st.sub, { textAlign: 'center', marginVertical: 24 }]}>{t('Pas encore de commentaire. Lance la discussion !')}</Text>}
+            {list.map((c) => (
+              <View key={c.id} style={st.comment}>
+                <Pressable onPress={() => openProfile(c.user)} accessibilityRole="button" accessibilityLabel={t('Voir le profil de {name}', { name: c.person.name })}>
+                  <Avatar person={c.person} size={34} halo={false} />
+                </Pressable>
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={{ color: C.text, lineHeight: 20 }}>
+                    <Text style={{ fontWeight: '800' }} onPress={() => openProfile(c.user)}>{c.person.name}</Text>
+                    <Text style={st.sub}>  {timeAgo(c.at)}</Text>
+                  </Text>
+                  <Text style={{ color: C.text, fontSize: 15, lineHeight: 21, marginTop: 2 }}>{c.body}</Text>
+                </View>
+                {c.canDelete && (
+                  <Pressable onPress={() => remove(c.id)} hitSlop={10} style={{ marginLeft: 8, paddingTop: 2 }} accessibilityRole="button" accessibilityLabel={t('Supprimer le commentaire')}>
+                    {confirmId === c.id
+                      ? <Text style={{ color: C.danger, fontWeight: '700', fontSize: 12 }}>{t('Supprimer ?')}</Text>
+                      : <Icon name="trash-can-outline" size={17} color={C.sub} />}
+                  </Pressable>
+                )}
+              </View>
+            ))}
+          </ScrollView>
+          {!!err && <Text style={{ color: C.danger, marginTop: 6 }}>{err}</Text>}
+          <View style={st.commentBar}>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder={t('Ajouter un commentaire…')}
+              placeholderTextColor="rgba(238,236,231,0.42)"
+              maxLength={500}
+              returnKeyType="send"
+              style={st.commentInput}
+              onSubmitEditing={send}
+              blurOnSubmit={false}
+              accessibilityLabel={t('Ajouter un commentaire…')}
+            />
+            <Pressable onPress={send} disabled={!text.trim() || sending} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Publier le commentaire')}
+              style={[st.commentSend, { backgroundColor: text.trim() ? C.aura : 'rgba(255,255,255,0.12)' }]}>
+              {sending ? <ActivityIndicator size="small" color="#111" /> : <Icon name="arrow-up" size={20} color={text.trim() ? '#111' : C.sub} />}
+            </Pressable>
+          </View>
+        </Glass>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 // ─── Post en plein écran ───────────────────────────────────────────────
 // S'ouvre en touchant la photo d'un post (fil, fiche profil). Photos qui défilent, auteur, like.
 export function PostViewer({ postId, onClose }) {
@@ -210,6 +305,7 @@ export function PostViewer({ postId, onClose }) {
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const [likers, setLikers] = useState(false);
+  const [comments, setComments] = useState(false);
   const post = posts.find((p) => p.id === postId);
   if (!post) return null;
   const author = people[post.user] || { name: '?', handle: '', aura: 0 };
@@ -264,10 +360,15 @@ export function PostViewer({ postId, onClose }) {
             <Pressable onPress={() => setLikers(true)} hitSlop={8} style={{ marginLeft: 10 }} accessibilityRole="button">
               <Text style={{ color: '#fff', fontWeight: '700' }}>{t('{n} likes · voir qui', { n: num(post.likes) })}</Text>
             </Pressable>
+            <Pressable onPress={() => setComments(true)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 'auto' }} accessibilityRole="button" accessibilityLabel={t('Commentaires')}>
+              <Icon name="comment-outline" size={24} color="#fff" />
+              <Text style={{ color: '#fff', fontWeight: '700', marginLeft: 6 }}>{num(post.comments || 0)}</Text>
+            </Pressable>
           </View>
         </View>
       </View>
       {likers && <LikersSheet post={post} onClose={() => setLikers(false)} />}
+      {comments && <CommentsSheet postId={post.id} onClose={() => setComments(false)} />}
     </Modal>
   );
 }
@@ -378,5 +479,10 @@ const useThemed = themedStyles(({ C }) => StyleSheet.create({
   notif: { flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 16, marginBottom: 4 },
   notifNew: { backgroundColor: 'rgba(255,255,255,0.07)' },
   notifImg: { width: 46, height: 46, borderRadius: 10 },
+  commentSheet: { width: '100%', maxWidth: 560, alignSelf: 'center', maxHeight: '82%', padding: 18, paddingBottom: 26, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  comment: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 9 },
+  commentBar: { flexDirection: 'row', alignItems: 'center', marginTop: 10, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.18)', paddingLeft: 14, paddingRight: 5, paddingVertical: 5 },
+  commentInput: { flex: 1, color: C.text, fontSize: 15, paddingVertical: 8, marginRight: 8 },
+  commentSend: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   viewer: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
 }));
