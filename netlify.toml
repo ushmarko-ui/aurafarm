@@ -1,0 +1,16 @@
+# Configuration Netlify : construit la version web et la met en ligne à chaque push sur main.
+[build]
+  command = "npx expo export --platform web --output-dir dist"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Clés Supabase publiques (faites pour être dans le site) : jamais la clé secret / service_role ici.
+  EXPO_PUBLIC_SUPABASE_URL = "https://mksiqlzfvwgehzxwklew.supabase.co"
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Helocz11ucQe-veeN11uRA_OkEIY_Oh"
+
+# toutes les adresses inconnues renvoient vers l'appli (les pages légales restent servies telles quelles)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
