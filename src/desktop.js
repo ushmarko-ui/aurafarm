@@ -4,6 +4,7 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useTheme, FONT } from './theme';
 import { CATEGORIES, titleFor, nextTitle } from './data';
 import { Glass, GlassButton, Avatar, CountDot, TABS, ULTIMATE_GOLD } from './components';
+import { PersonPress } from './profile';
 import { SouvenirMap } from './souvenirs';
 import { useStore, ME_ID } from './store';
 import { t, num } from './i18n';
@@ -79,8 +80,10 @@ export function RightPanel({ top, setTab }) {
         {top5.map((u, i) => (
           <View key={u.id} style={[s.rankRow, u.id === ME_ID && { backgroundColor: auraAlpha(0.12) }]}>
             <Text style={{ color: i === 0 ? C.aura : C.sub, fontWeight: '800', width: 20 }}>{i + 1}</Text>
-            <Avatar person={u} size={30} halo={false} />
-            <Text style={{ color: u.id === ME_ID ? C.aura : C.text, fontWeight: '700', flex: 1, marginLeft: 10 }} numberOfLines={1}>{u.name}</Text>
+            <PersonPress id={u.id} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+              <Avatar person={u} size={30} halo={false} />
+              <Text style={{ color: u.id === ME_ID ? C.aura : C.text, fontWeight: '700', flex: 1, marginLeft: 10 }} numberOfLines={1}>{u.name}</Text>
+            </PersonPress>
             <Text style={{ color: C.aura, fontWeight: '700', fontSize: 13 }}>✦ {num(u.aura)}</Text>
           </View>
         ))}
@@ -93,11 +96,11 @@ export function RightPanel({ top, setTab }) {
             <Pressable onPress={() => setTab('friends')} hitSlop={8}><Text style={{ color: C.sub, fontWeight: '600', fontSize: 12 }}>{t('Tout voir')}</Text></Pressable>
           </View>
           {suggestions.slice(0, 4).map((u) => (
-            <Pressable key={u.id} onPress={() => setTab('friends')} style={s.rankRow}>
+            <PersonPress key={u.id} id={u.id} style={s.rankRow}>
               <Avatar person={u} size={30} halo={false} />
               <Text style={{ color: C.text, fontWeight: '700', flex: 1, marginLeft: 10 }} numberOfLines={1}>{u.name}</Text>
               {u.ultimate && <Icon name="crown" size={15} color={ULTIMATE_GOLD} />}
-            </Pressable>
+            </PersonPress>
           ))}
         </Glass>
       )}

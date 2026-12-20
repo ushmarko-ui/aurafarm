@@ -11,6 +11,8 @@ import { useStore, ME_ID } from './store';
 import { t, num, dayParts, LANGS, getLang } from './i18n';
 import { SouvenirMap } from './souvenirs';
 import { searchPlaces, placeName } from './places';
+import { NotifBell, ProfileViewers, PersonPress, LikersSheet } from './profile';
+import { PeopleSearch } from './social';
 import { Segmented, MorphButton } from './fx';
 import { Avatar, AuraChip, ScreenTitle, PostCard, Halo, Glass, GlassButton, ULTIMATE_GOLD, UltimateBadge } from './components';
 const useThemed = themedStyles((t) => makeStyles(t));
@@ -24,12 +26,10 @@ const FEATURED_FOR = 3 * 24 * 3600 * 1000; // un exploit reste à la une 3 jours
 
 export function FeedScreen({ top, hideBrand = false }) {
   const { st, glow } = useThemed();
-  const { posts, people, friendIds, myAura, like, refresh, refreshing, deletePost, isAdmin, report, keepPost, markSeen } = useStore();
-  // une vue = le post reste au moins à moitié à l'écran pendant 1 seconde (les siens ne comptent pas)
-  const onViewable = useRef(({ viewableItems }) => markSeen(viewableItems.filter((v) => v.item && !v.item.post.mine).map((v) => v.item.post.id))).current;
-  const viewConfig = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 1000 }).current;
+  const { posts, people, friendIds, myAura, like, refresh, refreshing, deletePost, isAdmin, report, keepPost } = useStore();
   const [mode, setMode] = useState('foryou'); // foryou | friends
   const [who, setWho] = useState(null); // filtre : les exploits d'une seule personne
+  const [searchOpen, setSearchOpen] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const list = useMemo(() => {
@@ -57,6 +57,12 @@ export function FeedScreen({ top, hideBrand = false }) {
           </View>
         )}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Pressable onPress={() => setSearchOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Rechercher des membres')}>
+            <Glass radius={999} interactive style={st.iconBtn}>
+              <Icon name="magnify" size={21} color="#fff" />
+            </Glass>
+          </Pressable>
+          <NotifBell />
           {/* sur le site, on ne peut pas tirer le fil vers le bas : un bouton à la place */}
           {Platform.OS === 'web' && (
             <Pressable onPress={refresh} disabled={refreshing} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Rafraîchir le fil')}>
@@ -93,8 +99,6 @@ export function FeedScreen({ top, hideBrand = false }) {
             onReport={!item.post.mine && !isAdmin ? report : undefined}
             onKeep={isAdmin && item.post.flagged ? keepPost : undefined} />
         )}
-        onViewableItemsChanged={onViewable}
-        viewabilityConfig={viewConfig}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
         scrollEventThrottle={16}
         extraData={getLang()}
@@ -110,6 +114,7 @@ export function FeedScreen({ top, hideBrand = false }) {
           <AuraChip value={num(myAura)} />
         </Glass>
       </Animated.View>
+      {searchOpen && <PeopleSearch top={top} onClose={() => setSearchOpen(false)} />}
     </View>
   );
 }
@@ -162,8 +167,10 @@ export function RankScreen({ top }) {
           const first = i === 1;
           return (
             <View key={u.id} style={{ alignItems: 'center', flex: 1 }}>
-              <Avatar person={u} size={first ? 62 : 48} />
-              <Text style={[st.podName, u.id === ME_ID && { color: C.aura }]} numberOfLines={1}>{u.name}</Text>
+              <PersonPress id={u.id} style={{ alignItems: 'center', alignSelf: 'stretch' }}>
+                <Avatar person={u} size={first ? 62 : 48} />
+                <Text style={[st.podName, u.id === ME_ID && { color: C.aura }]} numberOfLines={1}>{u.name}</Text>
+              </PersonPress>
               <Text style={st.podAura}>✦ {num(u.aura)}</Text>
               <Glass radius={20} tint={first ? auraAlpha(0.14) : undefined} style={[st.podBlock, { height: heights[i] }]}>
                 <Text style={[st.podRank, first && { color: C.aura }]}>{[2, 1, 3][i]}</Text>
@@ -177,11 +184,13 @@ export function RankScreen({ top }) {
         {rest.map((u, i) => (
           <Glass key={u.id} radius={22} tint={u.id === ME_ID ? auraAlpha(0.14) : undefined} style={st.rankRow}>
             <Text style={st.rankNum}>{i + 4}</Text>
-            <Avatar person={u} size={34} halo={false} />
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[st.rowName, u.id === ME_ID && { color: C.aura }]}>{u.name}</Text>
-              <Text style={st.rowSub}>{t(titleFor(u.aura).name)}</Text>
-            </View>
+            <PersonPress id={u.id} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+              <Avatar person={u} size={34} halo={false} />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[st.rowName, u.id === ME_ID && { color: C.aura }]}>{u.name}</Text>
+                <Text style={st.rowSub}>{t(titleFor(u.aura).name)}</Text>
+              </View>
+            </PersonPress>
             <Text style={st.rowAura}>✦ {num(u.aura)}</Text>
           </Glass>
         ))}
@@ -225,7 +234,7 @@ export function BadgesScreen({ top, myPosts }) {
 // ════════════════════════ LORE (profil) ════════════════════════
 export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
   const { C, auraAlpha, glow, st } = useThemed();
-  const { me, people, friendIds, posts, setPhoto, signOut } = useStore();
+  const { me, people, friendIds, posts, setPhoto, signOut, myCounts } = useStore();
   const myAura = me.aura;
   const myPosts = useMemo(() => posts.filter((p) => p.user === ME_ID), [posts]);
   const tt0 = titleFor(myAura);
@@ -236,6 +245,7 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
   const photo = me.photo;
   const [photoMenu, setPhotoMenu] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [likersOf, setLikersOf] = useState(null); // post dont on regarde qui l'a liké
   const [uploading, setUploading] = useState(false);
   const savePhoto = async (uri) => {
     setUploading(true);
@@ -316,11 +326,22 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
       </View>
 
       <View style={{ paddingHorizontal: PAD }}>
-        <Glass radius={26} style={st.stats}>
-          <Stat v={myPosts.length} k={t('Exploits')} />
-          <Stat v={totalLikes} k={t('Likes')} />
-          <Stat v={`#${rank}`} k={t('Chez tes amis')} />
+        <Glass radius={26} style={[st.stats, { flexDirection: 'column', alignItems: 'stretch' }]}>
+          <View style={{ flexDirection: 'row' }}>
+            <Stat v={myCounts.following} k={t('Abonnements')} />
+            <Stat v={myCounts.followers} k={t('Abonnés')} />
+            <Stat v={totalLikes} k={t('J’aime')} />
+          </View>
+          <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.14)', marginVertical: 12 }} />
+          <View style={{ flexDirection: 'row' }}>
+            <Stat v={myPosts.length} k={t('Exploits')} />
+            <Stat v={`#${rank}`} k={t('Chez tes amis')} />
+          </View>
         </Glass>
+
+        {likersOf && <LikersSheet post={likersOf} onClose={() => setLikersOf(null)} />}
+        <Text style={st.section}>{t('Vues de profil')}</Text>
+        <ProfileViewers />
 
         <Text style={st.section}>{t('Carte des souvenirs')}</Text>
         <SouvenirMap posts={myPosts} />
@@ -341,6 +362,7 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
                     <Text style={st.tlMon}>{mon}</Text>
                     {i < items.length - 1 && <View style={st.tlLine} />}
                   </View>
+                  <Pressable onPress={() => setLikersOf(p)} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={t('Voir qui a liké « {title} »', { title: p.title })}>
                   <Glass radius={22} style={st.tlCard}>
                     {p.photo && <Image source={{ uri: p.photo }} style={st.tlImg} />}
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -352,7 +374,12 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
                       <Text style={[st.rowSub, { marginLeft: 3 }]}>{p.place}</Text>
                     </View>
                     {!!p.caption && <Text style={{ color: C.sub, marginTop: 6, lineHeight: 20 }}>{p.caption}</Text>}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                      <Icon name="heart" size={14} color={C.aura} />
+                      <Text style={[st.rowSub, { marginLeft: 5, color: C.text, fontWeight: '600' }]}>{t('{n} likes · voir qui', { n: num(p.likes) })}</Text>
+                    </View>
                   </Glass>
+                  </Pressable>
                 </View>
               );
             })}

@@ -71,8 +71,8 @@ export function computeAura(post) {
   const base = catById(post.cat).base;
   // post signalé par la communauté : 0 aura tant que l'admin ne l'a pas gardé
   if (post.flagged) return { base, rate: 0, bonus: 0, mult: 0, total: 0 };
-  // les likes rapportés au nombre de vues (au moins 10, pour qu'un seul like sur 1 vue ne donne pas le bonus maximal)
-  const seen = Math.max(10, post.views || 0, post.likes || 0);
+  // les likes pondérés rapportés à 10 : 10 likes de poids plein = bonus maximal
+  const seen = Math.max(10, post.likes || 0);
   const rate = post.weightedLikes / seen;
   const bonus = Math.min(2, rate * 2);
   return { base, rate, bonus, mult: 1 + bonus, total: Math.round(base * (1 + bonus)) };

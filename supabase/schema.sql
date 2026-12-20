@@ -479,3 +479,53 @@ end;
 $$;
 revoke execute on function public.mark_seen(uuid[]) from public, anon;
 grant execute on function public.mark_seen(uuid[]) to authenticated;
+
+-- ─── Vues de profil ───────────────────────────────────────────────────
+-- Quand quelqu'un ouvre ton profil, il apparaît dans « Vues de profil » (une ligne par personne,
+-- avec la date de sa dernière visite). Tu ne vois que qui a regardé TON profil.
+create table if not exists public.profile_views (
+  viewer uuid not null references public.profiles on delete cascade,
+  viewed uuid not null references public.profiles on delete cascade,
+  viewed_at timestamptz not null default now(),
+  primary key (viewer, viewed),
+  check (viewer <> viewed)
+);
+alter table public.profile_views enable row level security;
+
+drop policy if exists "voir qui a vu mon profil" on public.profile_views;
+create policy "voir qui a vu mon profil" on public.profile_views
+  for select to authenticated using (viewed = (select auth.uid()));
+
+revoke all on public.profile_views from anon, authenticated;
+grant select on public.profile_views to authenticated;
+
+create or replace function public.view_profile(target uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or target = auth.uid() then return; end if;
+  insert into public.profile_views (viewer, viewed) values (auth.uid(), target)
+  on conflict (viewer, viewed) do update set viewed_at = now();
+end;
+$$;
+revoke execute on function public.view_profile(uuid) from public, anon;
+grant execute on function public.view_profile(uuid) to authenticated;
+
+do $$
+begin
+  begin alter publication supabase_realtime add table public.profile_views; exception when duplicate_object then null; end;
+end $$;
+
+-- ─── Abonnés / abonnements (comme TikTok) ──────────────────────────────
+-- Chacun ne peut lire que ses propres relations : cette fonction donne juste les nombres pour n'importe quel profil.
+-- abonnés = amis + demandes reçues ; abonnements = amis + demandes envoyées.
+create or replace function public.profile_counts(target uuid)
+returns table (followers int, following int)
+language sql stable security definer set search_path = '' as $$
+  select
+    (count(*) filter (where f.addressee = target or (f.status = 'accepted' and f.requester = target)))::int,
+    (count(*) filter (where f.requester = target or (f.status = 'accepted' and f.addressee = target)))::int
+  from public.friendships f
+  where target in (f.requester, f.addressee);
+$$;
+revoke execute on function public.profile_counts(uuid) from public, anon;
+grant execute on function public.profile_counts(uuid) to authenticated;

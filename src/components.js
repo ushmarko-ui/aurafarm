@@ -11,6 +11,7 @@ import { catById, computeAura, titleFor, auraIntensity, exploitIntensity, timeAg
 import { useStore } from './store';
 import { t, num } from './i18n';
 import { LiquidHeart, HoldToConfirm } from './fx';
+import { LikersSheet, PhotoZoom } from './profile';
 const useThemed = themedStyles((t) => makeStyles(t));
 
 // ─── Verre ──────────────────────────────────────────────────────────────
@@ -282,11 +283,12 @@ function ArtLabel({ cat, title, place, verified }) {
 
 export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = false }) {
   const { C, st: s } = useThemed();
-  const { people } = useStore();
+  const { people, openProfile } = useStore();
   const author = people[post.user] || { name: '?', handle: '', aura: 0 };
   const authorAura = author.aura;
   const a = computeAura(post);
   const [open, setOpen] = useState(false);
+  const [zoomPhoto, setZoomPhoto] = useState(false);
   // suppression : la poubelle fait apparaître « Maintiens pour supprimer », qu'on garde appuyé
   const [confirmDel, setConfirmDel] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -311,6 +313,7 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
     setConfirmRep(false);
   };
   const [keeping, setKeeping] = useState(false);
+  const [showLikers, setShowLikers] = useState(false); // liste « qui a liké » (en touchant le nombre de likes)
   const pop = useRef(new Animated.Value(1)).current;
   const float = useRef(new Animated.Value(0)).current;
 
@@ -347,11 +350,15 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
         </View>
       )}
       <View style={s.cardHead}>
-        <Avatar person={author} size={34} />
-        <View style={{ flex: 1, marginLeft: 12 }}>
+        {/* toucher la photo l'affiche en plein écran ; toucher le nom ouvre la fiche profil */}
+        <Pressable onPress={() => (author.photo ? setZoomPhoto(true) : openProfile(post.user))} hitSlop={6} accessibilityRole="imagebutton" accessibilityLabel={author.photo ? t('Agrandir la photo de profil') : t('Voir le profil de {name}', { name: author.name })}>
+          <Avatar person={author} size={34} />
+        </Pressable>
+        <Pressable onPress={() => openProfile(post.user)} style={{ flex: 1, marginLeft: 12 }} accessibilityRole="button" accessibilityLabel={t('Voir le profil de {name}', { name: author.name })}>
           <Text style={s.name} numberOfLines={1}>{author.name} <Text style={s.handle}>{author.handle}</Text></Text>
           <Text style={s.meta} numberOfLines={1}>{t(titleFor(authorAura).name)}, {timeAgo(post.date)}</Text>
-        </View>
+        </Pressable>
+        {zoomPhoto && <PhotoZoom uri={author.photo} onClose={() => setZoomPhoto(false)} />}
         <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityLabel={t('Aura gagnée : {n}. Voir le calcul', { n: a.total })}>
           <AuraChip value={`+${a.total}`} />
         </Pressable>
@@ -373,6 +380,7 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
         )}
       </View>
 
+      {showLikers && <LikersSheet post={post} onClose={() => setShowLikers(false)} />}
       {post.flagged && (
         <View style={s.flagBar}>
           <Icon name="flag" size={16} color="#FFB224" />
@@ -402,7 +410,7 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
             <Animated.View style={{ transform: [{ scale: pop }] }}>
               <LiquidHeart liked={post.liked} size={24} color={C.aura} idle={C.text} />
             </Animated.View>
-            <Text style={s.likeCount}>{num(post.likes)}</Text>
+            <Text style={s.likeCount} onPress={post.likes ? () => setShowLikers(true) : undefined} accessibilityRole={post.likes ? 'button' : undefined} accessibilityLabel={post.likes ? t('Voir qui a liké « {title} »', { title: post.title }) : undefined}>{num(post.likes)}</Text>
             <Animated.Text
               pointerEvents="none"
               style={[s.floatText, { opacity: float.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 0] }), transform: [{ translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -40] }) }] }]}
@@ -410,10 +418,6 @@ export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = 
               {t('✦ aura')}
             </Animated.Text>
           </Pressable>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Icon name="eye-outline" size={16} color={C.dim} />
-            <Text style={[s.meta, { marginLeft: 4 }]}>{num(post.views)}</Text>
-          </View>
           <View style={{ flex: 1 }} />
           <Pressable onPress={() => setOpen(!open)} hitSlop={8}>
             <Text style={{ color: C.sub, fontWeight: '600' }}>{open ? t('Masquer le calcul') : t('Voir le calcul')}</Text>

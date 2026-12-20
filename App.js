@@ -15,6 +15,7 @@ import { FriendsScreen, AuthScreen } from './src/social';
 import { LeftPanel, RightPanel } from './src/desktop';
 import { Onboarding, tutorialSeen } from './src/onboarding';
 import { FeedSkeleton, TabTransition } from './src/fx';
+import { ProfileSheet } from './src/profile';
 
 const EQUIP_KEY = 'aurafarm.equipe';
 
@@ -92,6 +93,7 @@ function Main({ onLang }) {
             {wide && <View style={{ width: 300, flexShrink: 0 }}><RightPanel top={top} setTab={setTab} /></View>}
           </View>
         )}
+        {signedIn && store.profileId && <ProfileSheet />}
       </View>
      </ThemeContext.Provider>
     </StoreContext.Provider>

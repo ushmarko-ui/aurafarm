@@ -1,0 +1,304 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, Pressable, Modal, ScrollView, Image, StyleSheet, useWindowDimensions } from 'react-native';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { themedStyles, FONT } from './theme';
+import { useStore, ME_ID } from './store';
+import { t, num } from './i18n';
+import { titleFor, timeAgo, computeAura } from './data';
+import { Avatar, Glass, GlassButton, ULTIMATE_GOLD } from './components';
+
+// Fiche profil d'un membre (s'ouvre en touchant son nom ou sa photo) et fenêtre des notifications.
+
+// ─── Fiche profil ──────────────────────────────────────────────────────
+// Ouvrir le profil de quelqu'un l'ajoute à ses « Vues de profil » (voir store.openProfile).
+export function ProfileSheet() {
+  const { C, st } = useThemed();
+  const { profileId, closeProfile, people, posts, friendIds, incoming, outgoing, requestFriend, acceptFriend, myCounts, profileCounts } = useStore();
+  const { width } = useWindowDimensions();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const [counts, setCounts] = useState(null);
+  const [zoom, setZoom] = useState(false);
+  const isMe = profileId === ME_ID;
+  const relation = friendIds.includes(profileId) ? 'friend'
+    : incoming.some((p) => p.id === profileId) ? 'incoming'
+      : outgoing.some((p) => p.id === profileId) ? 'outgoing' : 'none';
+  useEffect(() => { setErr(null); setBusy(false); setZoom(false); setCounts(null); }, [profileId]);
+  // nombres d'abonnés et d'abonnements, relus quand la relation change (ajout, acceptation)
+  useEffect(() => {
+    if (!profileId || isMe) return;
+    let alive = true;
+    profileCounts(profileId).then((c) => alive && setCounts(c)).catch(() => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileId, relation]);
+  const person = profileId ? people[profileId] : null;
+  const theirPosts = useMemo(() => posts.filter((p) => p.user === profileId), [posts, profileId]);
+  if (!person) return null;
+  const shown = isMe ? myCounts : counts;
+  const likes = theirPosts.reduce((s, p) => s + p.likes, 0);
+  const cell = (Math.min(width - 36, 440) - 44 - 8 * 2) / 3; // grille de 3 photos
+
+  const act = async (fn) => {
+    setBusy(true);
+    setErr(null);
+    try { await fn(profileId); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <Modal transparent animationType="fade" onRequestClose={closeProfile}>
+      <View style={st.back}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={closeProfile} accessibilityLabel={t('Fermer')} />
+        <Glass radius={28} style={st.card}>
+          <Pressable onPress={closeProfile} hitSlop={10} style={st.close} accessibilityRole="button" accessibilityLabel={t('Fermer')}>
+            <Icon name="close" size={22} color={C.sub} />
+          </Pressable>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center' }}>
+            <Pressable onPress={person.photo ? () => setZoom(true) : undefined} disabled={!person.photo} accessibilityRole="imagebutton" accessibilityLabel={t('Agrandir la photo de profil')}>
+              <Avatar person={person} size={92} />
+            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 16 }}>
+              <Text style={st.name}>{person.name}</Text>
+              {person.ultimate && <Icon name="crown" size={18} color={ULTIMATE_GOLD} style={{ marginLeft: 6 }} />}
+            </View>
+            <Text style={st.sub}>{person.handle}</Text>
+            <View style={st.pill}><Text style={{ color: C.aura, fontWeight: '700' }}>{t(titleFor(person.aura).name)} · ✦ {num(person.aura)}</Text></View>
+            {!!person.bio && <Text style={st.bio}>{person.bio}</Text>}
+
+            <View style={st.stats}>
+              <Stat v={shown ? num(shown.following) : '–'} k={t('Abonnements')} />
+              <Stat v={shown ? num(shown.followers) : '–'} k={t('Abonnés')} />
+              <Stat v={num(likes)} k={t('J’aime')} />
+            </View>
+
+            {!isMe && (
+              <View style={{ alignSelf: 'stretch', marginTop: 16 }}>
+                {relation === 'none' && <GlassButton label={t('Ajouter')} onPress={busy ? undefined : () => act(requestFriend)} loading={busy} />}
+                {relation === 'incoming' && <GlassButton label={t('Accepter')} onPress={busy ? undefined : () => act(acceptFriend)} loading={busy} />}
+                {relation === 'outgoing' && <GlassButton label={t('Demandé')} ghost />}
+                {relation === 'friend' && <GlassButton label={t('Ami')} ghost />}
+                {!!err && <Text style={[st.sub, { marginTop: 8, textAlign: 'center' }]}>{err}</Text>}
+              </View>
+            )}
+
+            <Text style={st.section}>{t('Exploits')} · {num(theirPosts.length)}</Text>
+            {theirPosts.length === 0 && <Text style={st.sub}>{t('Pas encore d\'exploit ici.')}</Text>}
+            <View style={st.grid}>
+              {theirPosts.map((p) => (
+                <View key={p.id} style={[st.cell, { width: cell, height: cell }]}>
+                  {p.photo ? <Image source={{ uri: p.photo }} style={StyleSheet.absoluteFill} /> : null}
+                  <View style={st.cellAura}><Text style={st.cellAuraText}>+{computeAura(p).total}</Text></View>
+                  {p.photos?.length > 1 && <Icon name="checkbox-multiple-blank" size={14} color="#fff" style={st.cellMulti} />}
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+        </Glass>
+      </View>
+      {zoom && <PhotoZoom uri={person.photo} onClose={() => setZoom(false)} />}
+    </Modal>
+  );
+}
+
+// photo de profil en grand, par-dessus la fiche ; un tap n'importe où referme
+export function PhotoZoom({ uri, onClose }) {
+  const { width, height } = useWindowDimensions();
+  const side = Math.min(width - 32, height - 160, 560);
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel={t('Fermer')}>
+        <Image source={{ uri }} resizeMode="cover" style={{ width: side, height: side, borderRadius: side / 2 }} />
+        <View style={{ position: 'absolute', top: 24, right: 20 }}><Icon name="close" size={28} color="#fff" /></View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function Stat({ v, k }) {
+  const { C, st } = useThemed();
+  return (
+    <View style={{ alignItems: 'center', flex: 1 }}>
+      <Text style={{ color: C.text, fontSize: 17, fontFamily: FONT.display }}>{v}</Text>
+      <Text style={st.sub}>{k}</Text>
+    </View>
+  );
+}
+
+// ─── Notifications ─────────────────────────────────────────────────────
+// Qui a liké quel post. Les nouvelles (depuis la dernière ouverture) sont comptées sur la cloche.
+const SEEN_KEY = 'aurafarm.notifsVues';
+
+export function useNotifications() {
+  const { notifications } = useStore();
+  const [seenAt, setSeenAt] = useState(null);
+  useEffect(() => {
+    AsyncStorage.getItem(SEEN_KEY).then((v) => setSeenAt(Number(v) || 0)).catch(() => setSeenAt(0));
+  }, []);
+  const unread = seenAt === null ? 0 : notifications.filter((n) => n.at > seenAt).length;
+  const markRead = () => {
+    const now = Date.now();
+    setSeenAt(now);
+    AsyncStorage.setItem(SEEN_KEY, String(now)).catch(() => {});
+  };
+  return { notifications, unread, seenAt: seenAt || 0, markRead };
+}
+
+// la cloche du fil, avec le nombre de nouvelles notifications
+export function NotifBell() {
+  const { st } = useThemed();
+  const { notifications, unread, seenAt, markRead } = useNotifications();
+  const [open, setOpen] = useState(false);
+  const [lastSeen, setLastSeen] = useState(0);
+  const show = () => { setLastSeen(seenAt); setOpen(true); markRead(); };
+  return (
+    <>
+      <Pressable onPress={show} hitSlop={8} accessibilityRole="button" accessibilityLabel={unread ? t('Notifications, {n} nouvelles', { n: unread }) : t('Notifications')}>
+        <Glass radius={999} interactive style={st.bell}>
+          <Icon name={unread ? 'bell-ring-outline' : 'bell-outline'} size={20} color="#fff" />
+          {unread > 0 && <View style={st.badge}><Text style={st.badgeText}>{unread > 9 ? '9+' : unread}</Text></View>}
+        </Glass>
+      </Pressable>
+      {open && <NotifSheet items={notifications} lastSeen={lastSeen} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function NotifSheet({ items, lastSeen, onClose }) {
+  const { C, st } = useThemed();
+  const { openProfile } = useStore();
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <View style={st.back}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Fermer')} />
+        <Glass radius={28} style={st.card}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <Text style={st.name}>{t('Notifications')}</Text>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Fermer')}>
+              <Icon name="close" size={22} color={C.sub} />
+            </Pressable>
+          </View>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {items.length === 0 && <Text style={[st.sub, { textAlign: 'center', marginVertical: 30 }]}>{t('Rien pour l’instant. Quand quelqu’un likera un de tes exploits, tu le verras ici.')}</Text>}
+            {items.map((n) => (
+              <Pressable key={n.id} onPress={() => { onClose(); openProfile(n.person.id); }} style={[st.notif, n.at > lastSeen && st.notifNew]} accessibilityRole="button">
+                <Avatar person={n.person} size={40} halo={false} />
+                <View style={{ flex: 1, marginLeft: 12, marginRight: 10 }}>
+                  <Text style={{ color: C.text, lineHeight: 20 }} numberOfLines={3}>
+                    <Text style={{ fontWeight: '800' }}>{n.person.name}</Text> {t('a liké ton exploit')} <Text style={{ fontWeight: '700' }}>« {n.post.title} »</Text>
+                  </Text>
+                  {!!n.at && <Text style={[st.sub, { marginTop: 2 }]}>{timeAgo(n.at)}</Text>}
+                </View>
+                {n.post.photo && <Image source={{ uri: n.post.photo }} style={st.notifImg} />}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </Glass>
+      </View>
+    </Modal>
+  );
+}
+
+// ─── Qui a liké ce post ────────────────────────────────────────────────
+export function LikersSheet({ post, onClose }) {
+  const { C, st } = useThemed();
+  const { people, openProfile } = useStore();
+  const likers = (post.likerIds || []).map((id) => people[id]).filter(Boolean).sort((a, b) => b.aura - a.aura);
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <View style={st.back}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Fermer')} />
+        <Glass radius={28} style={st.card}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={st.name}>{t('Likes')} · {num(likers.length)}</Text>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Fermer')}>
+              <Icon name="close" size={22} color={C.sub} />
+            </Pressable>
+          </View>
+          <Text style={[st.sub, { marginTop: 4, marginBottom: 12 }]} numberOfLines={1}>« {post.title} »</Text>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {likers.length === 0 && <Text style={[st.sub, { textAlign: 'center', marginVertical: 24 }]}>{t('Personne n’a encore liké cet exploit.')}</Text>}
+            {likers.map((p) => (
+              <Pressable key={p.id} onPress={() => { onClose(); openProfile(p.id); }} style={st.viewer} accessibilityRole="button">
+                <Avatar person={p} size={38} halo={false} />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={{ color: C.text, fontWeight: '700' }} numberOfLines={1}>{p.id === ME_ID ? t('Toi') : p.name}</Text>
+                  <Text style={st.sub} numberOfLines={1}>{p.handle}, {t(titleFor(p.aura).name)}</Text>
+                </View>
+                <Text style={{ color: C.aura, fontWeight: '700', fontSize: 13 }}>✦ {num(p.aura)}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </Glass>
+      </View>
+    </Modal>
+  );
+}
+
+// ─── Vues de profil (dans le Lore) ─────────────────────────────────────
+export function ProfileViewers() {
+  const { C, st } = useThemed();
+  const { profileViewers, openProfile } = useStore();
+  const [all, setAll] = useState(false);
+  const list = all ? profileViewers : profileViewers.slice(0, 5);
+  return (
+    <Glass radius={24} style={{ padding: 14 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: profileViewers.length ? 6 : 0 }}>
+        <Icon name="eye-outline" size={18} color={C.aura} />
+        <Text style={{ color: C.text, fontWeight: '700', marginLeft: 8, flex: 1 }}>
+          {profileViewers.length ? t('{n} personnes ont vu ton profil', { n: profileViewers.length }) : t('Personne n’a encore vu ton profil')}
+        </Text>
+      </View>
+      {list.map((v) => (
+        <Pressable key={v.person.id} onPress={() => openProfile(v.person.id)} style={st.viewer} accessibilityRole="button">
+          <Avatar person={v.person} size={34} halo={false} />
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <Text style={{ color: C.text, fontWeight: '700' }} numberOfLines={1}>{v.person.name}</Text>
+            <Text style={st.sub} numberOfLines={1}>{v.person.handle}</Text>
+          </View>
+          <Text style={st.sub}>{timeAgo(v.at)}</Text>
+        </Pressable>
+      ))}
+      {profileViewers.length > 5 && (
+        <Pressable onPress={() => setAll(!all)} hitSlop={8} style={{ marginTop: 8, alignSelf: 'center' }} accessibilityRole="button">
+          <Text style={{ color: C.aura, fontWeight: '700' }}>{all ? t('Voir moins') : t('Tout voir')}</Text>
+        </Pressable>
+      )}
+    </Glass>
+  );
+}
+
+// toucher une personne ouvre sa fiche profil
+export function PersonPress({ id, children, style }) {
+  const { openProfile } = useStore();
+  if (!id) return children;
+  return (
+    <Pressable onPress={() => openProfile(id)} style={style} accessibilityRole="button">
+      {children}
+    </Pressable>
+  );
+}
+
+const useThemed = themedStyles(({ C }) => StyleSheet.create({
+  back: { flex: 1, backgroundColor: 'rgba(3,5,15,0.72)', alignItems: 'center', justifyContent: 'center', padding: 18 },
+  card: { width: '100%', maxWidth: 440, maxHeight: '88%', padding: 22 },
+  close: { position: 'absolute', top: 14, right: 14, zIndex: 2 },
+  name: { color: C.text, fontSize: 20, fontFamily: FONT.display },
+  sub: { color: C.sub, fontSize: 13 },
+  pill: { marginTop: 10, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
+  bio: { color: C.text, opacity: 0.85, textAlign: 'center', lineHeight: 20, marginTop: 12 },
+  stats: { flexDirection: 'row', alignSelf: 'stretch', marginTop: 18 },
+  section: { color: C.text, fontWeight: '800', fontSize: 15, alignSelf: 'flex-start', marginTop: 22, marginBottom: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignSelf: 'flex-start' },
+  cell: { borderRadius: 12, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' },
+  cellAura: { position: 'absolute', left: 6, bottom: 6, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
+  cellAuraText: { color: C.aura, fontSize: 11, fontWeight: '800' },
+  cellMulti: { position: 'absolute', top: 6, right: 6 },
+  bell: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#E5484D', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  badgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  notif: { flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 16, marginBottom: 4 },
+  notifNew: { backgroundColor: 'rgba(255,255,255,0.07)' },
+  notifImg: { width: 46, height: 46, borderRadius: 10 },
+  viewer: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
+}));

@@ -10,6 +10,7 @@ import { titleFor } from './data';
 import { useStore, PASSWORD_RULES, passwordOk } from './store';
 import { t, num } from './i18n';
 import { Avatar, Glass, GlassButton, ScreenTitle, ULTIMATE_GOLD } from './components';
+import { PersonPress } from './profile';
 import { Segmented } from './fx';
 const useThemed = themedStyles((th) => makeStyles(th));
 
@@ -174,6 +175,83 @@ export function FriendsScreen({ top }) {
   );
 }
 
+// Recherche de membres, ouverte par la loupe du fil : taper un pseudo ou un nom, ajouter, ou toucher pour voir le profil.
+export function PeopleSearch({ onClose, top = 0 }) {
+  const { C, st } = useThemed();
+  const store = useStore();
+  const { friendIds, incoming, outgoing, suggestions } = store;
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+
+  useEffect(() => {
+    const query = q.trim();
+    if (query.replace(/^@/, '').length < 2) { setResults(null); setSearching(false); return; }
+    setSearching(true);
+    let alive = true;
+    const id = setTimeout(() => {
+      store.search(query).then((r) => alive && setResults(r)).catch((e) => alive && setErr(errorText(e))).finally(() => alive && setSearching(false));
+    }, 300);
+    return () => { alive = false; clearTimeout(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, friendIds.length, incoming.length, outgoing.length]);
+
+  const act = async (fn, person) => {
+    setBusy(person.id);
+    setErr(null);
+    try { await fn(person.id); Haptics.selectionAsync().catch(() => {}); }
+    catch (e) { setErr(errorText(e)); }
+    finally { setBusy(null); }
+  };
+  const list = results || suggestions.map((p) => ({ ...p, relation: 'none' }));
+
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[st.searchBack, { paddingTop: top + 12 }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Fermer')} />
+        <Glass radius={26} style={st.searchSheet}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Glass radius={18} blur={false} style={[st.searchBox, { flex: 1 }]}>
+              <Icon name="magnify" size={20} color={C.sub} />
+              <TextInput
+                value={q}
+                onChangeText={setQ}
+                autoFocus
+                placeholder={t('Rechercher par pseudo ou par nom')}
+                placeholderTextColor="rgba(238,236,231,0.42)"
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                style={st.searchInput}
+                accessibilityLabel={t('Rechercher par pseudo ou par nom')}
+              />
+              {searching ? <ActivityIndicator color={C.sub} /> : !!q && (
+                <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Effacer')}><Icon name="close-circle" size={18} color={C.sub} /></Pressable>
+              )}
+            </Glass>
+            <Pressable onPress={onClose} hitSlop={10} style={{ marginLeft: 12 }} accessibilityRole="button">
+              <Text style={{ color: C.text, fontWeight: '600' }}>{t('Annuler')}</Text>
+            </Pressable>
+          </View>
+          {!!err && <Text style={[st.sub, { marginTop: 10, color: C.danger }]}>{err}</Text>}
+          <ScrollView style={{ marginTop: 6 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {!results && list.length > 0 && <Text style={[st.sub, { marginTop: 10 }]}>{t('Suggestions')}</Text>}
+            {results && results.length === 0 && <Text style={[st.sub, { marginTop: 14 }]}>{t('Personne trouvée. Vérifie le pseudo, ou scanne son QR code.')}</Text>}
+            {!results && list.length === 0 && <Text style={[st.sub, { marginTop: 14 }]}>{t('Tape au moins 2 lettres du pseudo ou du nom.')}</Text>}
+            {list.map((p) => (
+              <PersonRow key={p.id} person={p}>
+                <RelationButton relation={p.relation} busy={busy === p.id} onAdd={() => act(store.requestFriend, p)} onAccept={() => act(store.acceptFriend, p)} onCancel={() => act(store.removeFriend, p)} />
+              </PersonRow>
+            ))}
+          </ScrollView>
+        </Glass>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 function BigAction({ icon, label, hint, onPress }) {
   const { C, auraAlpha, st } = useThemed();
   return (
@@ -201,14 +279,16 @@ function PersonRow({ person, children }) {
   const { C, st } = useThemed();
   return (
     <Glass radius={22} style={st.row}>
-      <Avatar person={person} size={42} halo={false} />
-      <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Text style={st.rowName} numberOfLines={1}>{person.name}</Text>
-          {person.ultimate && <Icon name="crown" size={14} color={ULTIMATE_GOLD} style={{ marginLeft: 5 }} />}
+      <PersonPress id={person.id} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
+        <Avatar person={person} size={42} halo={false} />
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={st.rowName} numberOfLines={1}>{person.name}</Text>
+            {person.ultimate && <Icon name="crown" size={14} color={ULTIMATE_GOLD} style={{ marginLeft: 5 }} />}
+          </View>
+          <Text style={st.rowSub} numberOfLines={1}>{person.handle}, {t(titleFor(person.aura).name)}, ✦ {num(person.aura)}</Text>
         </View>
-        <Text style={st.rowSub} numberOfLines={1}>{person.handle}, {t(titleFor(person.aura).name)}, ✦ {num(person.aura)}</Text>
-      </View>
+      </PersonPress>
       {children}
     </Glass>
   );
@@ -516,6 +596,8 @@ const makeStyles = ({ C }) => StyleSheet.create({
   rowSub: { color: C.sub, fontWeight: '500', fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, marginBottom: 8 },
   searchBox: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14 },
+  searchBack: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, alignItems: 'center' },
+  searchSheet: { width: '100%', maxWidth: 520, maxHeight: '86%', padding: 14 },
   searchInput: { position: 'relative', flex: 1, color: C.text, fontSize: 15, paddingVertical: 14, marginLeft: 8 },
   bigAction: { padding: 16, alignItems: 'flex-start' },
   bigIcon: { width: 46, height: 46, borderRadius: 16, backgroundColor: C.aura, alignItems: 'center', justifyContent: 'center' },

@@ -78,19 +78,20 @@ export const passwordOk = (p) => PASSWORD_RULES.every((r) => r.ok(p));
 function useOnlineStore() {
   const [status, setStatus] = useState('loading'); // loading | signedOut | ready
   const [uid, setUid] = useState(null);
-  const [data, setData] = useState({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [] });
+  const [data, setData] = useState({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [], profileViews: [] });
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const uidRef = useRef(null);
 
   const load = useCallback(async () => {
-    const [pr0, po, li, fr, pu, re] = await Promise.all([
+    const [pr0, po, li, fr, pu, re, pv] = await Promise.all([
       supabase.from('profiles').select('id, username, name, avatar_url, bio, is_ultimate, is_admin'),
       supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(1000),
-      supabase.from('likes').select('post_id, user_id'),
+      supabase.from('likes').select('post_id, user_id, created_at'),
       supabase.from('friendships').select('requester, addressee, status'),
       supabase.from('purchases').select('item'),
       supabase.from('reports').select('post_id, user_id'),
+      supabase.from('profile_views').select('viewer, viewed_at').order('viewed_at', { ascending: false }).limit(100),
     ]);
     // base pas encore mise à jour (colonne bio absente) : on charge les profils sans la bio
     const pr = pr0.error && /bio/.test(pr0.error.message)
@@ -99,7 +100,7 @@ function useOnlineStore() {
     const err = pr.error || po.error || li.error || fr.error;
     if (err) throw err;
     // (si la table des achats n'existe pas encore, la boutique reste simplement vide)
-    setData({ profiles: pr.data, posts: po.data, likes: li.data, friendships: fr.data, purchases: pu.error ? [] : pu.data, reports: re.error ? [] : re.data });
+    setData({ profiles: pr.data, posts: po.data, likes: li.data, friendships: fr.data, purchases: pu.error ? [] : pu.data, reports: re.error ? [] : re.data, profileViews: pv.error ? [] : pv.data });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -116,7 +117,7 @@ function useOnlineStore() {
       if (id === uidRef.current && id) return; // simple rafraîchissement du jeton
       uidRef.current = id;
       setUid(id);
-      if (!id) { setStatus('signedOut'); setData({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [] }); return; }
+      if (!id) { setStatus('signedOut'); setData({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [], profileViews: [] }); return; }
       setStatus('loading');
       try { await load(); setError(null); } catch (e) { setError(frError(e)); }
       if (alive) setStatus('ready');
@@ -147,6 +148,7 @@ function useOnlineStore() {
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'posts' }, tick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'likes' }, tick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, tick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profile_views' }, tick)
       .subscribe();
     let stop;
     if (Platform.OS === 'web') {
@@ -186,8 +188,8 @@ function useOnlineStore() {
         photo: p.photo_url, photos: p.photos?.length ? p.photos : (p.photo_url ? [p.photo_url] : []),
         mine: p.user_id === uid, date: new Date(p.created_at).getTime(),
         likes, weightedLikes: likers.reduce((s, u) => s + likeWeight(baseAura[u] || 0), 0),
-        views: p.views || 0, // membres (autres que l'auteur) qui ont eu le post à l'écran
         liked: likers.includes(uid),
+        likerIds: likers.map(mapId), // pour la liste « qui a liké »
       };
     });
 
@@ -219,7 +221,20 @@ function useOnlineStore() {
     const ownedThemes = THEMES.filter((th) => !th.price || pack || bought.has('theme:' + th.id)).map((th) => th.id);
     const ownedDecors = DECORS.filter((d) => !d.price || pack || bought.has('decor:' + d.id)).map((d) => d.id);
 
-    return { posts, people, me, friendIds, incoming, outgoing, world, suggestions: suggest(world, friendIds, incoming, outgoing), ownedThemes, ownedDecors, packOwned: pack };
+    // notifications : qui a liké tes posts (les plus récents d'abord)
+    const myPostById = {};
+    for (const p of posts) if (p.mine) myPostById[p.id] = p;
+    const notifications = data.likes
+      .filter((l) => myPostById[l.post_id] && l.user_id !== uid && people[l.user_id])
+      .map((l) => ({ id: l.post_id + l.user_id, person: people[l.user_id], post: myPostById[l.post_id], at: l.created_at ? new Date(l.created_at).getTime() : 0 }))
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 80);
+    // vues de profil : qui a regardé ton profil (dernière visite de chacun)
+    const profileViewers = data.profileViews
+      .filter((v) => people[v.viewer])
+      .map((v) => ({ person: people[v.viewer], at: new Date(v.viewed_at).getTime() }));
+
+    return { notifications, profileViewers, posts, people, me, friendIds, incoming, outgoing, world, suggestions: suggest(world, friendIds, incoming, outgoing), ownedThemes, ownedDecors, packOwned: pack };
   }, [data, uid]);
 
   // ─── actions ───
@@ -337,19 +352,23 @@ function useOnlineStore() {
     setData((d) => ({ ...d, posts: d.posts.filter((p) => p.id !== postId), likes: d.likes.filter((l) => l.post_id !== postId) }));
   };
 
-  // vues : les posts restés à l'écran, envoyés par paquets (chacun ne compte qu'une fois par post)
-  const seenRef = useRef({ sent: new Set(), queue: new Set(), timer: null });
-  const markSeen = useCallback((ids) => {
-    const q = seenRef.current;
-    for (const id of ids) if (!q.sent.has(id)) { q.sent.add(id); q.queue.add(id); }
-    if (!q.queue.size || q.timer) return;
-    q.timer = setTimeout(() => {
-      const batch = [...q.queue];
-      q.queue.clear();
-      q.timer = null;
-      supabase.rpc('mark_seen', { ids: batch }).then(() => {}, () => {});
-    }, 2000);
+  // fiche profil ouverte (null : aucune). Ouvrir le profil de quelqu'un l'ajoute à ses « Vues de profil ».
+  const [profileId, setProfileId] = useState(null);
+  const openProfile = useCallback((id) => {
+    setProfileId(id);
+    if (id && id !== ME_ID) supabase.rpc('view_profile', { target: id }).then(() => {}, () => {});
   }, []);
+  const closeProfile = useCallback(() => setProfileId(null), []);
+
+  // abonnés (amis + demandes reçues) et abonnements (amis + demandes envoyées), comme sur TikTok.
+  // Les miens se calculent ici ; ceux des autres viennent du serveur, qui seul voit leurs relations.
+  const myCounts = { followers: derived.friendIds.length + derived.incoming.length, following: derived.friendIds.length + derived.outgoing.length };
+  const profileCounts = async (id) => {
+    if (id === ME_ID) return myCounts;
+    const { data: rows, error: e } = await supabase.rpc('profile_counts', { target: id });
+    if (e || !rows?.[0]) return null;
+    return rows[0];
+  };
 
   // « C'est fake » : un signalement par personne et par post
   const report = async (postId) => {
@@ -491,7 +510,7 @@ function useOnlineStore() {
 
   return {
     status, error, refreshing, ...derived, purchaseReturn, clearPurchaseReturn, buy, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
-    report, keepPost, updateProfile, markSeen,
+    report, keepPost, updateProfile, profileId, openProfile, closeProfile, myCounts, profileCounts,
     refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };

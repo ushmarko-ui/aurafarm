@@ -22,6 +22,12 @@ const en = {
   // plusieurs photos
   "Couverture": "Cover", "Retirer cette photo": "Remove this photo", "Ajouter depuis la galerie": "Add from gallery", "Prendre une autre photo": "Take another photo", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} of {max} photos. They will scroll in your post.", "jusqu’à 3 photos": "up to 3 photos",
   "Trop d’emails de confirmation envoyés cette heure-ci. Réessaie dans un moment, ou utilise « Continuer avec Google ».": "Too many confirmation emails sent this hour. Try again in a while, or use \"Continue with Google\".", "Attends quelques secondes avant de redemander un email.": "Wait a few seconds before asking for another email.",
+  // profils, notifications
+  "Voir le profil de {name}": "See {name}'s profile", "Notifications, {n} nouvelles": "Notifications, {n} new", "Notifications": "Notifications", "Rien pour l’instant. Quand quelqu’un likera un de tes exploits, tu le verras ici.": "Nothing yet. When someone likes one of your feats, you'll see it here.", "a liké ton exploit": "liked your feat", "{n} personnes ont vu ton profil": "{n} people viewed your profile", "Personne n’a encore vu ton profil": "Nobody has viewed your profile yet", "Voir moins": "See less", "Vues de profil": "Profile views", "Personne n’a encore liké cet exploit.": "Nobody has liked this feat yet.", "Voir qui a liké « {title} »": "See who liked \"{title}\"", "{n} likes · voir qui": "{n} likes · see who",
+  // carte
+  "Fermer la carte": "Close map", "Agrandir la carte": "Expand map", "Zoomer": "Zoom in", "Dézoomer": "Zoom out", "Voir tous mes lieux": "Show all my places", "Touche la carte pour l’ouvrir en grand": "Tap the map to open it full screen",
+  // abonnés, recherche
+  "Abonnements": "Following", "Abonnés": "Followers", "J’aime": "Likes", "Agrandir la photo de profil": "Enlarge profile photo", "Rechercher des membres": "Search members", "Rechercher par pseudo ou par nom": "Search by username or name", "Tape au moins 2 lettres du pseudo ou du nom.": "Type at least 2 letters of the username or name.",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "Purchases aren't available in the app yet.", "Le paiement n’a pas pu démarrer. Réessaie.": "The payment couldn't start. Try again.", "Connecte-toi pour acheter.": "Sign in to buy.", "Objet inconnu.": "Unknown item.", "Tu possèdes déjà cet objet.": "You already own this item.", "Paiement pas encore configuré.": "Payments aren't set up yet.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Secure payment by Stripe. Your purchases follow you on all your devices.", "Ouverture du paiement…": "Opening payment…", "Acheter · {price}": "Buy · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "Thanks for your purchase! It unlocks in a few seconds, then you can equip it.", "Paiement annulé. Tu n’as pas été débité.": "Payment cancelled. You weren't charged.",
   'Continuer avec Google': 'Continue with Google', 'Créer un compte avec Google': 'Sign up with Google', 'ou avec ton email': 'or with your email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'Google sign-in didn\'t go through. Try again.',
@@ -112,7 +118,7 @@ const en = {
   "Trop de tentatives d'affilée. Réessaie dans quelques minutes.": 'Too many attempts in a row. Try again in a few minutes.', "Cette adresse email n'est pas valide.": "This email address isn't valid.",
   'Pas de connexion au serveur. Vérifie ton internet.': "Can't reach the server. Check your connection.", 'Ce pseudo vient d’être pris. Choisis-en un autre.': 'That username was just taken. Pick another one.',
   // carte
-  '{n} lieux': '{n} places', '{n} lieu': '{n} place', 'Mes lieux': 'My places', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'Your feats will show up here, where you did them.',
+  '{n} lieux': '{n} places', '{n} lieu': '{n} place', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'Your feats will show up here, where you did them.',
   // types d'exploit
   'Acte héroïque': 'Heroic act', 'Saut en parachute': 'Skydive', "Saut à l'élastique": 'Bungee jump', "Pilotage d'avion": 'Flying a plane', 'Marathon, trail, triathlon': 'Marathon, trail, triathlon',
   'Figure en moto': 'Motorbike stunt', 'Pilotage sur circuit': 'Track driving', 'Combat gagné': 'Fight won', 'Victoire en compétition': 'Competition win', 'Sommet +3000 m': 'Summit 3000 m+',
@@ -145,6 +151,12 @@ const es = {
   // plusieurs photos
   "Couverture": "Portada", "Retirer cette photo": "Quitar esta foto", "Ajouter depuis la galerie": "Añadir desde la galería", "Prendre une autre photo": "Hacer otra foto", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} de {max} fotos. Se deslizarán en tu publicación.", "jusqu’à 3 photos": "hasta 3 fotos",
   "Trop d’emails de confirmation envoyés cette heure-ci. Réessaie dans un moment, ou utilise « Continuer avec Google ».": "Se han enviado demasiados emails de confirmación esta hora. Inténtalo más tarde o usa «Continuar con Google».", "Attends quelques secondes avant de redemander un email.": "Espera unos segundos antes de pedir otro email.",
+  // profils, notifications
+  "Voir le profil de {name}": "Ver el perfil de {name}", "Notifications, {n} nouvelles": "Notificaciones, {n} nuevas", "Notifications": "Notificaciones", "Rien pour l’instant. Quand quelqu’un likera un de tes exploits, tu le verras ici.": "Nada por ahora. Cuando alguien dé like a una de tus hazañas, lo verás aquí.", "a liké ton exploit": "le dio like a tu hazaña", "{n} personnes ont vu ton profil": "{n} personas vieron tu perfil", "Personne n’a encore vu ton profil": "Nadie ha visto tu perfil todavía", "Voir moins": "Ver menos", "Vues de profil": "Visitas al perfil", "Personne n’a encore liké cet exploit.": "Nadie le ha dado like a esta hazaña todavía.", "Voir qui a liké « {title} »": "Ver quién dio like a «{title}»", "{n} likes · voir qui": "{n} likes · ver quién",
+  // carte
+  "Fermer la carte": "Cerrar el mapa", "Agrandir la carte": "Ampliar el mapa", "Zoomer": "Acercar", "Dézoomer": "Alejar", "Voir tous mes lieux": "Ver todos mis lugares", "Touche la carte pour l’ouvrir en grand": "Toca el mapa para abrirlo en grande",
+  // abonnés, recherche
+  "Abonnements": "Siguiendo", "Abonnés": "Seguidores", "J’aime": "Me gusta", "Agrandir la photo de profil": "Ampliar la foto de perfil", "Rechercher des membres": "Buscar miembros", "Rechercher par pseudo ou par nom": "Buscar por usuario o nombre", "Tape au moins 2 lettres du pseudo ou du nom.": "Escribe al menos 2 letras del usuario o del nombre.",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "Las compras aún no están disponibles en la app.", "Le paiement n’a pas pu démarrer. Réessaie.": "No se pudo iniciar el pago. Inténtalo de nuevo.", "Connecte-toi pour acheter.": "Inicia sesión para comprar.", "Objet inconnu.": "Objeto desconocido.", "Tu possèdes déjà cet objet.": "Ya tienes este objeto.", "Paiement pas encore configuré.": "Los pagos aún no están configurados.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Pago seguro con Stripe. Tus compras te siguen en todos tus dispositivos.", "Ouverture du paiement…": "Abriendo el pago…", "Acheter · {price}": "Comprar · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "¡Gracias por tu compra! Se desbloquea en unos segundos y luego podrás equiparla.", "Paiement annulé. Tu n’as pas été débité.": "Pago cancelado. No se te ha cobrado.",
   'Continuer avec Google': 'Continuar con Google', 'Créer un compte avec Google': 'Crear cuenta con Google', 'ou avec ton email': 'o con tu email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'El inicio de sesión con Google no se completó. Inténtalo de nuevo.',
@@ -223,7 +235,7 @@ const es = {
   'Un compte existe déjà avec cet email. Connecte-toi.': 'Ya existe una cuenta con este email. Inicia sesión.',
   "Trop de tentatives d'affilée. Réessaie dans quelques minutes.": 'Demasiados intentos seguidos. Vuelve a intentarlo en unos minutos.', "Cette adresse email n'est pas valide.": 'Esta dirección de email no es válida.',
   'Pas de connexion au serveur. Vérifie ton internet.': 'Sin conexión con el servidor. Revisa tu internet.', 'Ce pseudo vient d’être pris. Choisis-en un autre.': 'Ese usuario se acaba de registrar. Elige otro.',
-  '{n} lieux': '{n} lugares', '{n} lieu': '{n} lugar', 'Mes lieux': 'Mis lugares', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'Tus hazañas aparecerán aquí, donde las hiciste.',
+  '{n} lieux': '{n} lugares', '{n} lieu': '{n} lugar', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'Tus hazañas aparecerán aquí, donde las hiciste.',
   'Acte héroïque': 'Acto heroico', 'Saut en parachute': 'Salto en paracaídas', "Saut à l'élastique": 'Puenting', "Pilotage d'avion": 'Pilotar un avión', 'Marathon, trail, triathlon': 'Maratón, trail, triatlón',
   'Figure en moto': 'Truco en moto', 'Pilotage sur circuit': 'Pilotaje en circuito', 'Combat gagné': 'Combate ganado', 'Victoire en compétition': 'Victoria en competición', 'Sommet +3000 m': 'Cumbre de +3000 m',
   'Saut de falaise': 'Salto de acantilado', 'Record en muscu': 'Récord en el gym', 'Transformation physique': 'Transformación física', 'Plongée': 'Buceo', 'Eaux vives': 'Aguas bravas', 'Spéléo': 'Espeleología',
@@ -254,6 +266,12 @@ const de = {
   // plusieurs photos
   "Couverture": "Titelbild", "Retirer cette photo": "Dieses Foto entfernen", "Ajouter depuis la galerie": "Aus der Galerie hinzufügen", "Prendre une autre photo": "Noch ein Foto aufnehmen", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} von {max} Fotos. Sie lassen sich in deinem Beitrag durchwischen.", "jusqu’à 3 photos": "bis zu 3 Fotos",
   "Trop d’emails de confirmation envoyés cette heure-ci. Réessaie dans un moment, ou utilise « Continuer avec Google ».": "In dieser Stunde wurden zu viele Bestätigungs-E-Mails verschickt. Versuch es später noch mal oder nutze „Weiter mit Google“.", "Attends quelques secondes avant de redemander un email.": "Warte ein paar Sekunden, bevor du eine neue E-Mail anforderst.",
+  // profils, notifications
+  "Voir le profil de {name}": "Profil von {name} ansehen", "Notifications, {n} nouvelles": "Benachrichtigungen, {n} neu", "Notifications": "Benachrichtigungen", "Rien pour l’instant. Quand quelqu’un likera un de tes exploits, tu le verras ici.": "Noch nichts. Wenn jemand eine deiner Leistungen liked, siehst du es hier.", "a liké ton exploit": "hat deine Leistung geliked", "{n} personnes ont vu ton profil": "{n} Personen haben dein Profil angesehen", "Personne n’a encore vu ton profil": "Noch niemand hat dein Profil angesehen", "Voir moins": "Weniger anzeigen", "Vues de profil": "Profilaufrufe", "Personne n’a encore liké cet exploit.": "Noch niemand hat diese Leistung geliked.", "Voir qui a liké « {title} »": "Sehen, wer „{title}“ geliked hat", "{n} likes · voir qui": "{n} Likes · wer?",
+  // carte
+  "Fermer la carte": "Karte schließen", "Agrandir la carte": "Karte vergrößern", "Zoomer": "Hineinzoomen", "Dézoomer": "Herauszoomen", "Voir tous mes lieux": "Alle meine Orte zeigen", "Touche la carte pour l’ouvrir en grand": "Tippe auf die Karte für Vollbild",
+  // abonnés, recherche
+  "Abonnements": "Folge ich", "Abonnés": "Follower", "J’aime": "Likes", "Agrandir la photo de profil": "Profilbild vergrößern", "Rechercher des membres": "Mitglieder suchen", "Rechercher par pseudo ou par nom": "Nach Nutzername oder Name suchen", "Tape au moins 2 lettres du pseudo ou du nom.": "Gib mindestens 2 Buchstaben des Nutzernamens oder Namens ein.",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "Käufe sind in der App noch nicht verfügbar.", "Le paiement n’a pas pu démarrer. Réessaie.": "Die Zahlung konnte nicht starten. Versuch es erneut.", "Connecte-toi pour acheter.": "Melde dich an, um zu kaufen.", "Objet inconnu.": "Unbekannter Artikel.", "Tu possèdes déjà cet objet.": "Du besitzt diesen Artikel bereits.", "Paiement pas encore configuré.": "Zahlungen sind noch nicht eingerichtet.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Sichere Zahlung über Stripe. Deine Käufe begleiten dich auf all deinen Geräten.", "Ouverture du paiement…": "Zahlung wird geöffnet…", "Acheter · {price}": "Kaufen · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "Danke für deinen Kauf! Er wird in wenigen Sekunden freigeschaltet, dann kannst du ihn ausrüsten.", "Paiement annulé. Tu n’as pas été débité.": "Zahlung abgebrochen. Dir wurde nichts berechnet.",
   'Continuer avec Google': 'Weiter mit Google', 'Créer un compte avec Google': 'Mit Google registrieren', 'ou avec ton email': 'oder mit deiner E-Mail', 'La connexion avec Google n’a pas abouti. Réessaie.': 'Die Anmeldung mit Google hat nicht geklappt. Versuch es erneut.',
@@ -332,7 +350,7 @@ const de = {
   'Un compte existe déjà avec cet email. Connecte-toi.': 'Mit dieser E-Mail gibt es schon ein Konto. Melde dich an.',
   "Trop de tentatives d'affilée. Réessaie dans quelques minutes.": 'Zu viele Versuche hintereinander. Versuch es in ein paar Minuten erneut.', "Cette adresse email n'est pas valide.": 'Diese E-Mail-Adresse ist ungültig.',
   'Pas de connexion au serveur. Vérifie ton internet.': 'Keine Verbindung zum Server. Prüfe dein Internet.', 'Ce pseudo vient d’être pris. Choisis-en un autre.': 'Dieser Nutzername wurde gerade vergeben. Wähle einen anderen.',
-  '{n} lieux': '{n} Orte', '{n} lieu': '{n} Ort', 'Mes lieux': 'Meine Orte', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'Deine Heldentaten erscheinen hier, dort wo du sie vollbracht hast.',
+  '{n} lieux': '{n} Orte', '{n} lieu': '{n} Ort', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'Deine Heldentaten erscheinen hier, dort wo du sie vollbracht hast.',
   'Acte héroïque': 'Heldentat im Ernstfall', 'Saut en parachute': 'Fallschirmsprung', "Saut à l'élastique": 'Bungee-Sprung', "Pilotage d'avion": 'Flugzeug fliegen', 'Marathon, trail, triathlon': 'Marathon, Trail, Triathlon',
   'Figure en moto': 'Motorrad-Stunt', 'Pilotage sur circuit': 'Rennstrecke', 'Combat gagné': 'Kampf gewonnen', 'Victoire en compétition': 'Wettkampfsieg', 'Sommet +3000 m': 'Gipfel über 3000 m',
   'Saut de falaise': 'Klippensprung', 'Record en muscu': 'Kraftsport-Rekord', 'Transformation physique': 'Körperliche Verwandlung', 'Plongée': 'Tauchen', 'Eaux vives': 'Wildwasser', 'Spéléo': 'Höhlenforschung',
@@ -363,6 +381,12 @@ const it = {
   // plusieurs photos
   "Couverture": "Copertina", "Retirer cette photo": "Rimuovi questa foto", "Ajouter depuis la galerie": "Aggiungi dalla galleria", "Prendre une autre photo": "Scatta un’altra foto", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} di {max} foto. Scorreranno nel tuo post.", "jusqu’à 3 photos": "fino a 3 foto",
   "Trop d’emails de confirmation envoyés cette heure-ci. Réessaie dans un moment, ou utilise « Continuer avec Google ».": "Troppe email di conferma inviate in quest’ora. Riprova tra un po’, o usa «Continua con Google».", "Attends quelques secondes avant de redemander un email.": "Aspetta qualche secondo prima di richiedere un’altra email.",
+  // profils, notifications
+  "Voir le profil de {name}": "Vedi il profilo di {name}", "Notifications, {n} nouvelles": "Notifiche, {n} nuove", "Notifications": "Notifiche", "Rien pour l’instant. Quand quelqu’un likera un de tes exploits, tu le verras ici.": "Ancora niente. Quando qualcuno metterà like a una tua impresa, lo vedrai qui.", "a liké ton exploit": "ha messo like alla tua impresa", "{n} personnes ont vu ton profil": "{n} persone hanno visto il tuo profilo", "Personne n’a encore vu ton profil": "Nessuno ha ancora visto il tuo profilo", "Voir moins": "Vedi meno", "Vues de profil": "Visite al profilo", "Personne n’a encore liké cet exploit.": "Nessuno ha ancora messo like a questa impresa.", "Voir qui a liké « {title} »": "Vedi chi ha messo like a «{title}»", "{n} likes · voir qui": "{n} like · vedi chi",
+  // carte
+  "Fermer la carte": "Chiudi la mappa", "Agrandir la carte": "Ingrandisci la mappa", "Zoomer": "Zoom avanti", "Dézoomer": "Zoom indietro", "Voir tous mes lieux": "Mostra tutti i miei luoghi", "Touche la carte pour l’ouvrir en grand": "Tocca la mappa per aprirla a schermo intero",
+  // abonnés, recherche
+  "Abonnements": "Seguiti", "Abonnés": "Follower", "J’aime": "Mi piace", "Agrandir la photo de profil": "Ingrandisci la foto profilo", "Rechercher des membres": "Cerca membri", "Rechercher par pseudo ou par nom": "Cerca per username o nome", "Tape au moins 2 lettres du pseudo ou du nom.": "Scrivi almeno 2 lettere dello username o del nome.",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "Gli acquisti non sono ancora disponibili nell’app.", "Le paiement n’a pas pu démarrer. Réessaie.": "Il pagamento non è partito. Riprova.", "Connecte-toi pour acheter.": "Accedi per acquistare.", "Objet inconnu.": "Oggetto sconosciuto.", "Tu possèdes déjà cet objet.": "Possiedi già questo oggetto.", "Paiement pas encore configuré.": "I pagamenti non sono ancora configurati.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Pagamento sicuro con Stripe. I tuoi acquisti ti seguono su tutti i tuoi dispositivi.", "Ouverture du paiement…": "Apertura del pagamento…", "Acheter · {price}": "Acquista · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "Grazie per l’acquisto! Si sblocca in pochi secondi, poi potrai equipaggiarlo.", "Paiement annulé. Tu n’as pas été débité.": "Pagamento annullato. Non ti è stato addebitato nulla.",
   'Continuer avec Google': 'Continua con Google', 'Créer un compte avec Google': 'Registrati con Google', 'ou avec ton email': 'o con la tua email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'L\'accesso con Google non è andato a buon fine. Riprova.',
@@ -441,7 +465,7 @@ const it = {
   'Un compte existe déjà avec cet email. Connecte-toi.': 'Esiste già un account con questa email. Accedi.',
   "Trop de tentatives d'affilée. Réessaie dans quelques minutes.": 'Troppi tentativi di fila. Riprova tra qualche minuto.', "Cette adresse email n'est pas valide.": 'Questo indirizzo email non è valido.',
   'Pas de connexion au serveur. Vérifie ton internet.': 'Nessuna connessione al server. Controlla internet.', 'Ce pseudo vient d’être pris. Choisis-en un autre.': 'Questo username è appena stato preso. Scegline un altro.',
-  '{n} lieux': '{n} luoghi', '{n} lieu': '{n} luogo', 'Mes lieux': 'I miei luoghi', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'Le tue imprese appariranno qui, nel luogo in cui le hai fatte.',
+  '{n} lieux': '{n} luoghi', '{n} lieu': '{n} luogo', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'Le tue imprese appariranno qui, nel luogo in cui le hai fatte.',
   'Acte héroïque': 'Atto eroico', 'Saut en parachute': 'Lancio col paracadute', "Saut à l'élastique": 'Bungee jumping', "Pilotage d'avion": "Pilotare un aereo", 'Marathon, trail, triathlon': 'Maratona, trail, triathlon',
   'Figure en moto': 'Acrobazia in moto', 'Pilotage sur circuit': 'Guida in circuito', 'Combat gagné': 'Incontro vinto', 'Victoire en compétition': 'Vittoria in gara', 'Sommet +3000 m': 'Vetta oltre 3000 m',
   'Saut de falaise': 'Tuffo dalla scogliera', 'Record en muscu': 'Record in palestra', 'Transformation physique': 'Trasformazione fisica', 'Plongée': 'Immersione', 'Eaux vives': 'Acque bianche', 'Spéléo': 'Speleologia',
@@ -472,6 +496,12 @@ const pt = {
   // plusieurs photos
   "Couverture": "Capa", "Retirer cette photo": "Remover esta foto", "Ajouter depuis la galerie": "Adicionar da galeria", "Prendre une autre photo": "Tirar outra foto", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} de {max} fotos. Vão deslizar na tua publicação.", "jusqu’à 3 photos": "até 3 fotos",
   "Trop d’emails de confirmation envoyés cette heure-ci. Réessaie dans un moment, ou utilise « Continuer avec Google ».": "Foram enviados demasiados emails de confirmação nesta hora. Tenta mais tarde ou usa «Continuar com Google».", "Attends quelques secondes avant de redemander un email.": "Espera uns segundos antes de pedir outro email.",
+  // profils, notifications
+  "Voir le profil de {name}": "Ver o perfil de {name}", "Notifications, {n} nouvelles": "Notificações, {n} novas", "Notifications": "Notificações", "Rien pour l’instant. Quand quelqu’un likera un de tes exploits, tu le verras ici.": "Nada por agora. Quando alguém der like a uma das tuas proezas, vais vê-lo aqui.", "a liké ton exploit": "deu like à tua proeza", "{n} personnes ont vu ton profil": "{n} pessoas viram o teu perfil", "Personne n’a encore vu ton profil": "Ainda ninguém viu o teu perfil", "Voir moins": "Ver menos", "Vues de profil": "Visitas ao perfil", "Personne n’a encore liké cet exploit.": "Ainda ninguém deu like a esta proeza.", "Voir qui a liké « {title} »": "Ver quem deu like a «{title}»", "{n} likes · voir qui": "{n} likes · ver quem",
+  // carte
+  "Fermer la carte": "Fechar o mapa", "Agrandir la carte": "Ampliar o mapa", "Zoomer": "Aproximar", "Dézoomer": "Afastar", "Voir tous mes lieux": "Ver todos os meus lugares", "Touche la carte pour l’ouvrir en grand": "Toca no mapa para o abrir em grande",
+  // abonnés, recherche
+  "Abonnements": "A seguir", "Abonnés": "Seguidores", "J’aime": "Gostos", "Agrandir la photo de profil": "Ampliar a foto de perfil", "Rechercher des membres": "Procurar membros", "Rechercher par pseudo ou par nom": "Procurar por utilizador ou nome", "Tape au moins 2 lettres du pseudo ou du nom.": "Escreve pelo menos 2 letras do utilizador ou do nome.",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "As compras ainda não estão disponíveis na app.", "Le paiement n’a pas pu démarrer. Réessaie.": "Não foi possível iniciar o pagamento. Tenta de novo.", "Connecte-toi pour acheter.": "Inicia sessão para comprar.", "Objet inconnu.": "Objeto desconhecido.", "Tu possèdes déjà cet objet.": "Já tens este objeto.", "Paiement pas encore configuré.": "Os pagamentos ainda não estão configurados.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Pagamento seguro com Stripe. As tuas compras acompanham-te em todos os teus dispositivos.", "Ouverture du paiement…": "A abrir o pagamento…", "Acheter · {price}": "Comprar · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "Obrigado pela compra! Desbloqueia-se em poucos segundos e depois podes equipá-la.", "Paiement annulé. Tu n’as pas été débité.": "Pagamento cancelado. Não foste cobrado.",
   'Continuer avec Google': 'Continuar com Google', 'Créer un compte avec Google': 'Criar conta com Google', 'ou avec ton email': 'ou com o teu email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'O início de sessão com Google não foi concluído. Tenta de novo.',
@@ -550,7 +580,7 @@ const pt = {
   'Un compte existe déjà avec cet email. Connecte-toi.': 'Já existe uma conta com este email. Inicia sessão.',
   "Trop de tentatives d'affilée. Réessaie dans quelques minutes.": 'Demasiadas tentativas seguidas. Tenta de novo daqui a uns minutos.', "Cette adresse email n'est pas valide.": 'Este endereço de email não é válido.',
   'Pas de connexion au serveur. Vérifie ton internet.': 'Sem ligação ao servidor. Verifica a tua internet.', 'Ce pseudo vient d’être pris. Choisis-en un autre.': 'Esse utilizador acabou de ser registado. Escolhe outro.',
-  '{n} lieux': '{n} lugares', '{n} lieu': '{n} lugar', 'Mes lieux': 'Os meus lugares', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'As tuas façanhas vão aparecer aqui, onde as fizeste.',
+  '{n} lieux': '{n} lugares', '{n} lieu': '{n} lugar', "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": 'As tuas façanhas vão aparecer aqui, onde as fizeste.',
   'Acte héroïque': 'Ato heroico', 'Saut en parachute': 'Salto de paraquedas', "Saut à l'élastique": 'Bungee jumping', "Pilotage d'avion": 'Pilotar um avião', 'Marathon, trail, triathlon': 'Maratona, trail, triatlo',
   'Figure en moto': 'Manobra de mota', 'Pilotage sur circuit': 'Condução em circuito', 'Combat gagné': 'Combate ganho', 'Victoire en compétition': 'Vitória em competição', 'Sommet +3000 m': 'Cume acima de 3000 m',
   'Saut de falaise': 'Salto de falésia', 'Record en muscu': 'Recorde no ginásio', 'Transformation physique': 'Transformação física', 'Plongée': 'Mergulho', 'Eaux vives': 'Águas bravas', 'Spéléo': 'Espeleologia',
@@ -563,6 +593,31 @@ const pt = {
 
 // serbe (alphabet latin, le plus utilisé sur téléphone)
 const sr = {
+  "Abonnements": "Pratim",
+  "Abonnés": "Pratioci",
+  "J’aime": "Lajkovi",
+  "Agrandir la photo de profil": "Uvećaj profilnu sliku",
+  "Rechercher des membres": "Pretraži članove",
+  "Rechercher par pseudo ou par nom": "Pretraži po korisničkom imenu ili imenu",
+  "Tape au moins 2 lettres du pseudo ou du nom.": "Unesi bar 2 slova korisničkog imena ili imena.",
+  "Fermer la carte": "Zatvori mapu",
+  "Agrandir la carte": "Uvećaj mapu",
+  "Zoomer": "Uvećaj",
+  "Dézoomer": "Umanji",
+  "Voir tous mes lieux": "Prikaži sva moja mesta",
+  "Touche la carte pour l’ouvrir en grand": "Dodirni mapu da je otvoriš preko celog ekrana",
+  "Voir le profil de {name}": "Pogledaj profil korisnika {name}",
+  "Notifications, {n} nouvelles": "Obaveštenja, {n} novih",
+  "Notifications": "Obaveštenja",
+  "Rien pour l’instant. Quand quelqu’un likera un de tes exploits, tu le verras ici.": "Još ništa. Kad neko lajkuje tvoj podvig, videćeš to ovde.",
+  "a liké ton exploit": "je lajkovao tvoj podvig",
+  "{n} personnes ont vu ton profil": "{n} ljudi je pogledalo tvoj profil",
+  "Personne n’a encore vu ton profil": "Još niko nije pogledao tvoj profil",
+  "Voir moins": "Prikaži manje",
+  "Vues de profil": "Pregledi profila",
+  "Personne n’a encore liké cet exploit.": "Još niko nije lajkovao ovaj podvig.",
+  "Voir qui a liké « {title} »": "Vidi ko je lajkovao „{title}“",
+  "{n} likes · voir qui": "{n} lajkova · vidi ko",
   "Trop d’emails de confirmation envoyés cette heure-ci. Réessaie dans un moment, ou utilise « Continuer avec Google ».": "Previše mejlova za potvrdu je poslato ovog sata. Pokušaj malo kasnije ili koristi „Nastavi sa Google-om“.",
   "Attends quelques secondes avant de redemander un email.": "Sačekaj nekoliko sekundi pre nego što ponovo zatražiš mejl.",
   "Couverture": "Naslovna",
@@ -851,7 +906,6 @@ const sr = {
   "Ce pseudo vient d’être pris. Choisis-en un autre.": "To korisničko ime je upravo zauzeto. Izaberi drugo.",
   "{n} lieux": "{n} mesta",
   "{n} lieu": "{n} mesto",
-  "Mes lieux": "Moja mesta",
   "Tes exploits apparaîtront ici, à l'endroit où tu les as faits.": "Tvoji podvizi će se pojaviti ovde, tamo gde si ih uradio.",
   "Acte héroïque": "Herojski čin",
   "Saut en parachute": "Skok padobranom",
