@@ -422,3 +422,13 @@ grant execute on function public.keep_post(uuid) to authenticated;
 -- ─── Bio du profil ────────────────────────────────────────────────────
 alter table public.profiles add column if not exists bio text check (char_length(bio) <= 160);
 grant update (bio) on public.profiles to authenticated;
+
+-- ─── Temps réel ───────────────────────────────────────────────────────
+-- l'appli est prévenue d'un nouveau post, like ou demande d'ami, et recharge le fil toute seule
+-- (chacun ne reçoit que ce que les règles RLS lui permettent de voir)
+do $$
+begin
+  begin alter publication supabase_realtime add table public.posts; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.likes; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.friendships; exception when duplicate_object then null; end;
+end $$;

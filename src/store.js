@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ONLINE, supabase, uploadPhoto } from './supabase';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { t } from './i18n';
@@ -118,6 +118,35 @@ function useOnlineStore() {
     });
     return () => { alive = false; sub.subscription.unsubscribe(); };
   }, [load]);
+
+  // ─── le fil se tient à jour tout seul ───
+  // nouveau post, like ou demande d'ami : Supabase prévient l'appli (temps réel), on recharge.
+  // En plus : au retour sur l'appli (ou l'onglet), et toutes les 45 s tant qu'elle est ouverte.
+  useEffect(() => {
+    if (status !== 'ready') return undefined;
+    let pending = null;
+    const tick = () => {
+      if (pending || !uidRef.current) return;
+      pending = setTimeout(() => { pending = null; load().catch(() => {}); }, 600); // regroupe les rafales
+    };
+    const visible = () => Platform.OS !== 'web' || document.visibilityState === 'visible';
+    const timer = setInterval(() => { if (visible()) tick(); }, 45000);
+    const channel = supabase.channel('fil')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, tick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'likes' }, tick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, tick)
+      .subscribe();
+    let stop;
+    if (Platform.OS === 'web') {
+      const onVis = () => { if (visible()) tick(); };
+      document.addEventListener('visibilitychange', onVis);
+      stop = () => document.removeEventListener('visibilitychange', onVis);
+    } else {
+      const sub = AppState.addEventListener('change', (st) => { if (st === 'active') tick(); });
+      stop = () => sub.remove();
+    }
+    return () => { clearInterval(timer); clearTimeout(pending); supabase.removeChannel(channel); stop(); };
+  }, [status, load]);
 
   // ─── tout ce qui se calcule à partir des données brutes ───
   const derived = useMemo(() => {

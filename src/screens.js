@@ -53,7 +53,17 @@ export function FeedScreen({ top, hideBrand = false }) {
             <Text style={st.sub}>{t('farm ton lore.')}</Text>
           </View>
         )}
-        <AuraChip value={num(myAura)} big />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {/* sur le site, on ne peut pas tirer le fil vers le bas : un bouton à la place */}
+          {Platform.OS === 'web' && (
+            <Pressable onPress={refresh} disabled={refreshing} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Rafraîchir le fil')}>
+              <Glass radius={999} interactive style={st.iconBtn}>
+                {refreshing ? <ActivityIndicator size="small" color="#fff" /> : <Icon name="refresh" size={20} color="#fff" />}
+              </Glass>
+            </Pressable>
+          )}
+          <AuraChip value={num(myAura)} big />
+        </View>
       </View>
       <Stories who={who} setWho={setWho} />
       <Segmented options={[['foryou', t('Pour toi')], ['friends', t('Amis')]]} value={who ? null : mode} onChange={(m) => { setMode(m); setWho(null); }}
