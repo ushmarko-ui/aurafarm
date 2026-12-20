@@ -33,7 +33,7 @@ async function verify(header: string, body: string, secret: string) {
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('method', { status: 405 });
-  const secret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
+  const secret = Deno.env.get('STRIPE_WEBHOOK_SECRET') || Deno.env.get('STRIPE_WEBHOOK_KEY'); // (l'un ou l'autre nom)
   if (!secret) return new Response('not configured', { status: 500 });
 
   const body = await req.text();
