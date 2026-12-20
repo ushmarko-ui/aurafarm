@@ -1,7 +1,12 @@
-# Configuration Netlify : construit la version web et la met en ligne à chaque push sur main.
+# Configuration Netlify : construit la version web et la met en ligne.
+# Le plan gratuit donne 300 crédits par mois et chaque mise en ligne en coûte 15 :
+# on ne met donc en ligne QUE les commits dont le message contient [deploy].
+# Les autres sont ignorés par Netlify (un déploiement annulé ne coûte rien).
 [build]
   command = "npx expo export --platform web --output-dir dist"
   publish = "dist"
+  # « ignore » : code 0 = ne pas construire, code 1 = construire
+  ignore = "git log -1 --pretty=%B | grep -qF '[deploy]' && exit 1 || exit 0"
 
 [build.environment]
   NODE_VERSION = "22"
