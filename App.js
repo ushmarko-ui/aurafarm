@@ -84,7 +84,11 @@ function Main({ onLang }) {
   }, [store.status, serverTheme, themeId]);
 
   // retour de la page de paiement : on ouvre la boutique pour montrer l'achat
-  useEffect(() => { if (store.purchaseReturn && store.status === 'ready') setTab('shop'); }, [store.purchaseReturn, store.status]);
+  // (post en plus : on revient sur « Nouvel exploit » pour poster tout de suite)
+  const [returnItem] = useState(() => {
+    try { return Platform.OS === 'web' ? window.localStorage.getItem(PENDING_BUY_KEY) : null; } catch { return null; }
+  });
+  useEffect(() => { if (store.purchaseReturn && store.status === 'ready') setTab(returnItem === 'post' && store.purchaseReturn === 'ok' ? 'post' : 'shop'); }, [store.purchaseReturn, store.status, returnItem]);
 
   const top = insets.top;
   const fullScreen = tab === 'post' || tab === 'shop';

@@ -68,6 +68,16 @@ Deno.serve(async (req) => {
     return new Response('ok', { status: 200 });
   }
 
+  // post en plus : une ligne d'achat par paiement = un crédit, utilisé par la base au prochain post au-delà de 3
+  if (item === 'post') {
+    const { error: ex } = await admin.from('purchases').insert(
+      { user_id: userId, item: 'post:' + s.id, stripe_session: s.id, amount_cents: s.amount_total, currency: s.currency },
+    );
+    if (ex && /duplicate|unique/i.test(ex.message)) return new Response('already done', { status: 200 });
+    if (ex) { console.error('post', ex.message); return new Response('db error', { status: 500 }); }
+    return new Response('ok', { status: 200 });
+  }
+
   const { error } = await admin.from('purchases').upsert(
     { user_id: userId, item, stripe_session: s.id, amount_cents: s.amount_total, currency: s.currency },
     { onConflict: 'user_id,item', ignoreDuplicates: true },

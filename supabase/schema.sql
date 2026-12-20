@@ -687,3 +687,53 @@ begin
   return new;
 end;
 $$;
+
+-- ─── Post en plus (1,50 €) ─────────────────────────────────────────────
+-- Chaque paiement Stripe « post en plus » ajoute un achat 'post:<session>' = un crédit.
+-- Au-delà de 3 posts en 24 h, un crédit est utilisé (le post est noté extra) au lieu de refuser.
+-- Les posts « en plus » ne prennent pas de place dans la limite des 3.
+alter table public.post_log add column if not exists extra boolean not null default false;
+
+create or replace function public.post_credits(u uuid)
+returns int language sql stable security definer set search_path = '' as $$
+  select (select count(*) from public.purchases where user_id = u and item like 'post:%')::int
+       - (select count(*) from public.post_log where user_id = u and extra)::int;
+$$;
+revoke execute on function public.post_credits(uuid) from public, anon, authenticated;
+
+drop function if exists public.post_quota();
+create function public.post_quota()
+returns table (posts_left int, next_at timestamptz, credits int)
+language sql stable security definer set search_path = '' as $$
+  select greatest(0, 3 - count(*))::int,
+         case when count(*) >= 3 then min(created_at) + interval '24 hours' end,
+         public.post_credits(auth.uid())
+    from (select created_at from public.post_log
+           where user_id = auth.uid() and not extra and created_at > now() - interval '24 hours'
+           order by created_at desc limit 3) l;
+$$;
+revoke execute on function public.post_quota() from public, anon;
+grant execute on function public.post_quota() to authenticated;
+
+create or replace function public.check_new_post()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare use_credit boolean := false;
+begin
+  new.flagged := false;
+  new.review_ok := false;
+  new.views := 0; -- personne ne choisit son nombre de vues
+  new.boosted_until := null; -- le boost ne s'obtient qu'en payant
+  if (select count(*) from public.post_log l
+       where l.user_id = new.user_id and not l.extra and l.created_at > now() - interval '24 hours') >= 3 then
+    if public.post_credits(new.user_id) > 0 then use_credit := true;
+    else raise exception 'LIMITE_POSTS';
+    end if;
+  end if;
+  if exists (select 1 from unnest(coalesce(new.phashes, array[new.phash])) x
+              where x is not null and public.photo_seen(x)) then
+    raise exception 'PHOTO_DEJA_POSTEE';
+  end if;
+  insert into public.post_log (user_id, extra) values (new.user_id, use_credit);
+  return new;
+end;
+$$;

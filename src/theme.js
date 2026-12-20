@@ -62,6 +62,9 @@ export const bannerById = (id) => BANNERS.find((b) => b.id === id && id) || null
 // ─── Boost : un de tes exploits à la une dans « Pour toi » pendant 24 h ─
 export const BOOST = { id: 'boost', name: 'Boost 24 h', desc: 'Ton exploit passe à la une dans « Pour toi » pendant 24 heures.', price: 0.99 };
 
+// un post de plus quand on a déjà posté ses 3 exploits des dernières 24 h
+export const EXTRA_POST = { id: 'post', price: 1.5 };
+
 // tout débloquer d'un coup
 export const PACK = { id: 'legende', name: 'Pack Légende', desc: 'Toutes les auras et tous les décors, pour toujours.', price: 9.99 };
 

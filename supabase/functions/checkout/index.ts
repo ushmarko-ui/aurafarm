@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
 
   // déjà possédé ? (le pack couvre les auras et les décors)
   const covers = item.startsWith('theme:') || item.startsWith('decor:') ? [item, 'pack'] : [item];
-  const { data: owned } = item.startsWith('boost:') ? { data: [] } : await admin.from('purchases').select('item').eq('user_id', user.id).in('item', covers);
+  const { data: owned } = item.startsWith('boost:') || item === 'post' ? { data: [] } : await admin.from('purchases').select('item').eq('user_id', user.id).in('item', covers);
   if (owned && owned.length) return json({ error: 'Tu possèdes déjà cet objet.' }, 409);
   if (item === 'ultimate') {
     const { data: pr } = await admin.from('profiles').select('is_ultimate').eq('id', user.id).single();

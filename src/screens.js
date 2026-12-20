@@ -4,7 +4,7 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
-import { themedStyles, THEMES, ThemeContext, themeById, formatPrice, DECORS, decorById, PACK, ULTIMATE, FONT, FRAMES, NAME_STYLES, BANNERS, BOOST } from './theme';
+import { themedStyles, THEMES, ThemeContext, themeById, formatPrice, DECORS, decorById, PACK, ULTIMATE, FONT, FRAMES, NAME_STYLES, BANNERS, BOOST, EXTRA_POST } from './theme';
 import { AuraBackdrop } from './scenes';
 import { CATEGORIES, catById, computeAura, titleFor, nextTitle, TITLES, exploitIntensity, guessCategory, formatMonth, auraIntensity } from './data';
 import { useStore, ME_ID } from './store';
@@ -560,12 +560,20 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
   const [sent, setSent] = useState(false);
   const [err, setErr] = useState(null);
   // 3 posts par 24 h : combien il en reste (null tant qu'on ne sait pas)
-  const { postQuota } = useStore();
+  const { postQuota, buy, boughtItems } = useStore();
+  const boughtCount = boughtItems?.length || 0; // un post en plus vient d'arriver : on recompte
   const [quota, setQuota] = useState(null);
+  const [buying, setBuying] = useState(false);
+  // limite atteinte : on achète un post en plus (la page part chez Stripe, on revient ici après)
+  const buyExtra = async () => {
+    setErr(null);
+    setBuying(true);
+    try { await buy(EXTRA_POST.id); } catch (e) { setErr(e.message); setBuying(false); }
+  };
   useEffect(() => {
     postQuota().then(setQuota).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [boughtCount]);
 
   const takePhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -648,13 +656,20 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
 
         {!!quota && (
           <View style={[st.detected, { marginTop: 6 }]}>
-            <Icon name={quota.left > 0 ? 'timer-sand' : 'timer-off-outline'} size={16} color={quota.left > 0 ? C.aura : C.sub} />
+            <Icon name={quota.left > 0 || quota.credits > 0 ? 'timer-sand' : 'timer-off-outline'} size={16} color={quota.left > 0 || quota.credits > 0 ? C.aura : C.sub} />
             <Text style={[st.rowSub, { marginLeft: 6, flex: 1 }]}>
               {quota.left > 0
                 ? t(quota.left === 1 ? 'Encore 1 exploit possible sur 24 h (3 max).' : 'Encore {n} exploits possibles sur 24 h (3 max).', { n: quota.left })
-                : t('Tu as posté tes 3 exploits des dernières 24 h. Prochain post à {time}.', { time: new Date(quota.nextAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
+                : quota.credits > 0
+                  ? t(quota.credits === 1 ? 'Tes 3 exploits du jour sont postés, mais tu as 1 post en plus.' : 'Tes 3 exploits du jour sont postés, mais tu as {n} posts en plus.', { n: quota.credits })
+                  : t('Tu as posté tes 3 exploits des dernières 24 h. Prochain post à {time}.', { time: new Date(quota.nextAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
             </Text>
           </View>
+        )}
+        {!!quota && quota.left <= 0 && !quota.credits && (
+          Platform.OS === 'web'
+            ? <GlassButton style={{ marginTop: 10 }} label={buying ? t('Ouverture du paiement…') : t('Poster quand même · {price}', { price: formatPrice(EXTRA_POST.price) })} onPress={buying ? undefined : buyExtra} loading={buying} />
+            : <Text style={[st.rowSub, { marginTop: 8 }]}>{t('Un post en plus ({price}) s’achète sur aura-farm.club.', { price: formatPrice(EXTRA_POST.price) })}</Text>
         )}
         <Step n={1} label={t("Qu'est-ce que t'as fait ?")} done={title.trim().length > 0} />
         <Glass radius={22}>

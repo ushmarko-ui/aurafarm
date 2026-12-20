@@ -345,7 +345,7 @@ function useOnlineStore() {
     // une des photos déjà postée sur AuraFarm ? (vérifié avant l'envoi, puis de nouveau par la base)
     // 3 posts par 24 h (vérifié aussi par la base)
     const q = await postQuota();
-    if (q && q.left <= 0) throw new Error(limitMsg(q.nextAt));
+    if (q && q.left <= 0 && !q.credits) throw new Error(limitMsg(q.nextAt));
     const hashes = await Promise.all(photos.map((uri) => photoHash(uri)));
     for (const h of hashes.filter(Boolean)) {
       const { data: seen } = await supabase.rpc('photo_seen', { h });
@@ -376,12 +376,12 @@ function useOnlineStore() {
     await load();
   };
 
-  // posts qu'il me reste sur les 24 dernières heures (null si la base n'a pas encore la limite)
+  // posts qu'il me reste sur les 24 dernières heures, et posts en plus achetés (null si la base n'a pas encore la limite)
   const postQuota = async () => {
     const { data: q, error: e } = await supabase.rpc('post_quota');
     const r = Array.isArray(q) ? q[0] : q;
     if (e || !r) return null;
-    return { left: r.posts_left, nextAt: r.next_at ? new Date(r.next_at).getTime() : null };
+    return { left: r.posts_left, nextAt: r.next_at ? new Date(r.next_at).getTime() : null, credits: r.credits || 0 };
   };
 
   // supprimer un post : le sien, ou n'importe lequel pour un admin (modération).

@@ -23,7 +23,9 @@ export const CATALOG: Record<string, { name: string; cents: number }> = {
 
 // le boost d'un exploit (« boost:<id du post> ») : à la une 24 h, s'achète autant de fois qu'on veut
 export const BOOST = { name: 'Boost 24 h', cents: 99 };
-export const productFor = (item: string) => (/^boost:[0-9a-f-]{36}$/.test(item) ? BOOST : CATALOG[item]);
+// un post en plus quand on a déjà posté ses 3 exploits des dernières 24 h (s'achète autant de fois qu'on veut)
+export const EXTRA_POST = { name: 'Post en plus', cents: 150 };
+export const productFor = (item: string) => (/^boost:[0-9a-f-]{36}$/.test(item) ? BOOST : item === 'post' ? EXTRA_POST : CATALOG[item]);
 
 // Client Supabase « admin » (ignore les règles RLS) : seulement côté serveur, jamais dans l'appli.
 import { createClient } from 'npm:@supabase/supabase-js@2';
