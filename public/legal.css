@@ -1,0 +1,43 @@
+/* Pages légales d'AuraFarm : même nuit étoilée que l'appli, texte lisible avant tout. */
+:root {
+  color-scheme: dark;
+  --bg: #070b1f;
+  --text: #eeece7;
+  --sub: #c6c3d6;
+  --aura: #f6d58e;
+  --line: rgba(255, 255, 255, 0.14);
+  --todo: #ffb4a6;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background:
+    radial-gradient(ellipse 80% 50% at 80% 0%, rgba(246, 213, 142, 0.10), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 10% 10%, rgba(155, 184, 255, 0.10), transparent 60%),
+    var(--bg);
+}
+main { max-width: 720px; margin: 0 auto; padding: 48px 22px 64px; }
+.back { display: inline-block; color: var(--sub); text-decoration: none; font-weight: 600; margin-bottom: 28px; }
+.back:hover, .back:focus-visible { color: var(--aura); }
+.brand { color: var(--aura); font-weight: 800; letter-spacing: -0.02em; font-size: 15px; margin: 0 0 6px; }
+h1 { font-size: clamp(28px, 6vw, 40px); line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 8px; }
+.updated { color: var(--sub); margin: 0 0 32px; font-size: 14px; }
+h2 { font-size: 19px; margin: 40px 0 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+h3 { font-size: 16px; margin: 22px 0 6px; }
+p, li { color: var(--text); }
+ul { padding-left: 22px; }
+li { margin: 4px 0; }
+a { color: var(--aura); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--aura); outline-offset: 3px; border-radius: 3px; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--sub); font-weight: 600; }
+/* ce qui reste à remplir avant la mise en ligne */
+.todo { color: var(--todo); font-weight: 700; }
+.note { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; background: rgba(255, 255, 255, 0.05); }
+footer { margin-top: 56px; color: var(--sub); font-size: 14px; display: flex; gap: 18px; flex-wrap: wrap; }
+footer a { color: var(--sub); }
