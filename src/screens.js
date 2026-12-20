@@ -24,7 +24,7 @@ const FEATURED_FOR = 3 * 24 * 3600 * 1000; // un exploit reste à la une 3 jours
 
 export function FeedScreen({ top, hideBrand = false }) {
   const { st, glow } = useThemed();
-  const { posts, people, friendIds, myAura, like, refresh, refreshing, deletePost, isAdmin } = useStore();
+  const { posts, people, friendIds, myAura, like, refresh, refreshing, deletePost, isAdmin, report, keepPost } = useStore();
   const [mode, setMode] = useState('foryou'); // foryou | friends
   const [who, setWho] = useState(null); // filtre : les exploits d'une seule personne
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -37,8 +37,11 @@ export function FeedScreen({ top, hideBrand = false }) {
     }
     const now = Date.now();
     const isFeatured = (p) => people[p.user]?.ultimate && now - p.date < FEATURED_FOR;
-    return [...posts.filter(isFeatured).map((p) => ({ post: p, featured: true })), ...posts.filter((p) => !isFeatured(p)).map((p) => ({ post: p }))];
-  }, [posts, people, friendIds, mode, who]);
+    // admin : les posts signalés en premier, pour les vérifier
+    const toReview = isAdmin ? posts.filter((p) => p.flagged).map((p) => ({ post: p })) : [];
+    const rest = isAdmin ? posts.filter((p) => !p.flagged) : posts;
+    return [...toReview, ...rest.filter(isFeatured).map((p) => ({ post: p, featured: true })), ...rest.filter((p) => !isFeatured(p)).map((p) => ({ post: p }))];
+  }, [posts, people, friendIds, mode, who, isAdmin]);
   const whoName = who === ME_ID ? t('toi') : people[who]?.name;
 
   const header = (
@@ -71,7 +74,12 @@ export function FeedScreen({ top, hideBrand = false }) {
         contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: top + 8, paddingBottom: 130 }}
         ListHeaderComponent={header}
         ListEmptyComponent={<Text style={[st.sub, { textAlign: 'center', marginTop: 30, paddingHorizontal: 20 }]}>{empty}</Text>}
-        renderItem={({ item }) => <PostCard post={item.post} featured={item.featured} onLike={like} onDelete={item.post.mine || isAdmin ? deletePost : undefined} />}
+        renderItem={({ item }) => (
+          <PostCard post={item.post} featured={item.featured} onLike={like}
+            onDelete={item.post.mine || isAdmin ? deletePost : undefined}
+            onReport={!item.post.mine && !isAdmin ? report : undefined}
+            onKeep={isAdmin && item.post.flagged ? keepPost : undefined} />
+        )}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
         scrollEventThrottle={16}
         extraData={getLang()}

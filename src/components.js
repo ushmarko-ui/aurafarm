@@ -248,7 +248,7 @@ function ArtLabel({ cat, title, place, verified }) {
   );
 }
 
-export function PostCard({ post, onLike, onDelete, featured = false }) {
+export function PostCard({ post, onLike, onDelete, onReport, onKeep, featured = false }) {
   const { C, st: s } = useThemed();
   const { people } = useStore();
   const author = people[post.user] || { name: '?', handle: '', aura: 0 };
@@ -267,6 +267,18 @@ export function PostCard({ post, onLike, onDelete, featured = false }) {
     setDeleting(true);
     try { await onDelete(post.id); } catch (e) { setDeleting(false); setConfirmDel(false); }
   };
+  // signalement « C'est fake » : même geste, maintenir pour confirmer
+  const [confirmRep, setConfirmRep] = useState(false);
+  useEffect(() => {
+    if (!confirmRep) return undefined;
+    const id = setTimeout(() => setConfirmRep(false), 6000);
+    return () => clearTimeout(id);
+  }, [confirmRep]);
+  const rep = async () => {
+    try { await onReport(post.id); } catch (e) { /* réessaiera plus tard */ }
+    setConfirmRep(false);
+  };
+  const [keeping, setKeeping] = useState(false);
   const pop = useRef(new Animated.Value(1)).current;
   const float = useRef(new Animated.Value(0)).current;
 
@@ -318,7 +330,32 @@ export function PostCard({ post, onLike, onDelete, featured = false }) {
                 <Icon name="trash-can-outline" size={20} color={C.dim} />
               </Pressable>
         )}
+        {!!onReport && (
+          post.reportedByMe
+            ? <Icon name="flag" size={20} color={C.dim} style={{ marginLeft: 10 }} accessibilityLabel={t('Tu as signalé ce post')} />
+            : confirmRep
+              ? <HoldToConfirm label={t('Maintiens pour signaler')} doneLabel={t('Signalé')} onConfirm={rep} style={{ marginLeft: 8 }} />
+              : <Pressable onPress={() => setConfirmRep(true)} hitSlop={8} style={{ marginLeft: 10 }} accessibilityRole="button" accessibilityLabel={t('Signaler : c’est fake')}>
+                  <Icon name="flag-outline" size={20} color={C.dim} />
+                </Pressable>
+        )}
       </View>
+
+      {post.flagged && (
+        <View style={s.flagBar}>
+          <Icon name="flag" size={16} color="#FFB224" />
+          <Text style={[s.meta, { flex: 1, marginLeft: 8, color: C.text, lineHeight: 18 }]}>
+            {onKeep
+              ? t('Signalé comme fake ({n} signalements). Garde-le, ou supprime-le avec la poubelle.', { n: post.reports })
+              : t('Signalé par la communauté. Ce post ne rapporte pas d’aura tant qu’il n’est pas vérifié.')}
+          </Text>
+          {!!onKeep && (
+            <Pressable onPress={async () => { setKeeping(true); try { await onKeep(post.id); } finally { setKeeping(false); } }} disabled={keeping} hitSlop={8} accessibilityRole="button" style={{ marginLeft: 10 }}>
+              <Text style={{ color: C.aura, fontWeight: '800' }}>{keeping ? '…' : t('Garder')}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       <Pressable onPress={onArtPress} style={{ paddingHorizontal: 8 }} accessibilityHint={t('Touche deux fois pour liker')}>
         <PostArt post={post} />
@@ -458,6 +495,7 @@ const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
   card: { marginBottom: 18 },
   featured: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginLeft: 14, marginTop: 12, marginBottom: -4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(255,214,107,0.12)', borderWidth: 1, borderColor: 'rgba(255,214,107,0.4)' },
   cardHead: { flexDirection: 'row', alignItems: 'center', padding: 12 },
+  flagBar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginBottom: 10, padding: 10, borderRadius: 14, backgroundColor: 'rgba(255,178,36,0.1)', borderWidth: 1, borderColor: 'rgba(255,178,36,0.35)' },
   name: { color: C.text, fontWeight: '700', fontSize: 15 },
   handle: { color: C.sub, fontWeight: '500', fontSize: 13 },
   meta: { color: C.sub, fontSize: 12, fontWeight: '500' },

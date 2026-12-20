@@ -323,3 +323,98 @@ grant select, update on public.profiles to service_role;
 -- ─── Lieu des posts ───────────────────────────────────────────────────
 -- true : position GPS ou lieu enregistré dans la photo. false : lieu choisi à la main.
 alter table public.posts add column if not exists loc_verified boolean not null default true;
+
+-- ─── Anti-troll : photos déjà postées ─────────────────────────────────
+-- Chaque post garde l'empreinte de sa photo (64 bits, calculée par l'appli, voir src/phash.js).
+-- Une photo trop proche d'une photo déjà postée (6 bits d'écart au plus sur 64) est refusée :
+-- même recompressée, redimensionnée ou un peu recadrée.
+alter table public.posts add column if not exists phash bigint;
+
+create or replace function public.photo_seen(h bigint)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.posts
+     where phash is not null and bit_count((phash # h)::bit(64)) <= 6
+  );
+$$;
+revoke execute on function public.photo_seen(bigint) from public, anon;
+grant execute on function public.photo_seen(bigint) to authenticated;
+
+-- ─── Anti-troll : signalements ────────────────────────────────────────
+-- Un bouton « C'est fake » sur chaque post. Chaque signalement pèse 1, plus jusqu'à 2 selon
+-- l'activité du membre (1 point de plus tous les 5 posts), et 3 pour l'admin.
+-- À 3 points, le post est « signalé » : il ne rapporte plus d'aura et disparaît du fil des autres,
+-- jusqu'à ce que l'admin le garde (il ne peut alors plus être signalé) ou le supprime.
+alter table public.posts add column if not exists flagged boolean not null default false;
+alter table public.posts add column if not exists review_ok boolean not null default false;
+
+create table if not exists public.reports (
+  post_id uuid not null references public.posts on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+alter table public.reports enable row level security;
+
+drop policy if exists "voir ses signalements" on public.reports;
+create policy "voir ses signalements" on public.reports
+  for select to authenticated using (user_id = (select auth.uid()) or (select public.is_admin()));
+
+drop policy if exists "signaler le post d'un autre" on public.reports;
+create policy "signaler le post d'un autre" on public.reports
+  for insert to authenticated with check (
+    user_id = (select auth.uid())
+    and not exists (select 1 from public.posts p where p.id = post_id and p.user_id = (select auth.uid()))
+  );
+
+revoke all on public.reports from anon, authenticated;
+grant select, insert on public.reports to authenticated;
+
+-- à chaque nouveau post : personne ne peut se mettre « déjà vérifié » lui-même,
+-- et une photo déjà postée est refusée
+create or replace function public.check_new_post()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  new.flagged := false;
+  new.review_ok := false;
+  if new.phash is not null and public.photo_seen(new.phash) then
+    raise exception 'PHOTO_DEJA_POSTEE';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists on_post_check on public.posts;
+create trigger on_post_check before insert on public.posts
+  for each row execute function public.check_new_post();
+
+-- à chaque signalement : on recalcule le poids total, et on signale le post à 3 points
+create or replace function public.on_report()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare w numeric;
+begin
+  select coalesce(sum(case when pr.is_admin then 3
+                           else 1 + least(2, (select count(*) from public.posts q where q.user_id = r.user_id) / 5.0) end), 0)
+    into w
+    from public.reports r join public.profiles pr on pr.id = r.user_id
+   where r.post_id = new.post_id;
+  if w >= 3 then
+    update public.posts set flagged = true where id = new.post_id and not review_ok;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists on_report_added on public.reports;
+create trigger on_report_added after insert on public.reports
+  for each row execute function public.on_report();
+
+-- l'admin garde un post signalé : il redevient normal et ne peut plus être signalé
+create or replace function public.keep_post(p uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'admin seulement'; end if;
+  update public.posts set flagged = false, review_ok = true where id = p;
+  delete from public.reports where post_id = p;
+end;
+$$;
+revoke execute on function public.keep_post(uuid) from public, anon;
+grant execute on function public.keep_post(uuid) to authenticated;

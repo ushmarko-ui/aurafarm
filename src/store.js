@@ -6,6 +6,7 @@ import * as Linking from 'expo-linking';
 import { t } from './i18n';
 import { catById, computeAura, likeWeight } from './data';
 import { THEMES, DECORS } from './theme';
+import { photoHash } from './phash';
 
 // Toute l'appli lit ses données ici : useStore(). Elles viennent de Supabase.
 // Sans configuration (.env.local), App.js affiche un écran d'erreur au lieu de l'appli.
@@ -48,6 +49,8 @@ function suggest(world, friendIds, incoming, outgoing) {
     .slice(0, 8);
 }
 
+const DUPLICATE_MSG = 'Cette photo a déjà été postée sur AuraFarm. Poste ta propre photo de ton exploit.';
+
 export const USERNAME_RE = /^[a-z0-9._]{3,20}$/;
 
 // Règle des mots de passe à l'inscription (à régler pareil dans Supabase, voir README) :
@@ -65,23 +68,24 @@ export const passwordOk = (p) => PASSWORD_RULES.every((r) => r.ok(p));
 function useOnlineStore() {
   const [status, setStatus] = useState('loading'); // loading | signedOut | ready
   const [uid, setUid] = useState(null);
-  const [data, setData] = useState({ profiles: [], posts: [], likes: [], friendships: [], purchases: [] });
+  const [data, setData] = useState({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [] });
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const uidRef = useRef(null);
 
   const load = useCallback(async () => {
-    const [pr, po, li, fr, pu] = await Promise.all([
+    const [pr, po, li, fr, pu, re] = await Promise.all([
       supabase.from('profiles').select('id, username, name, avatar_url, is_ultimate, is_admin'),
       supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('likes').select('post_id, user_id'),
       supabase.from('friendships').select('requester, addressee, status'),
       supabase.from('purchases').select('item'),
+      supabase.from('reports').select('post_id, user_id'),
     ]);
     const err = pr.error || po.error || li.error || fr.error;
     if (err) throw err;
     // (si la table des achats n'existe pas encore, la boutique reste simplement vide)
-    setData({ profiles: pr.data, posts: po.data, likes: li.data, friendships: fr.data, purchases: pu.error ? [] : pu.data });
+    setData({ profiles: pr.data, posts: po.data, likes: li.data, friendships: fr.data, purchases: pu.error ? [] : pu.data, reports: re.error ? [] : re.data });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -98,7 +102,7 @@ function useOnlineStore() {
       if (id === uidRef.current && id) return; // simple rafraîchissement du jeton
       uidRef.current = id;
       setUid(id);
-      if (!id) { setStatus('signedOut'); setData({ profiles: [], posts: [], likes: [], friendships: [], purchases: [] }); return; }
+      if (!id) { setStatus('signedOut'); setData({ profiles: [], posts: [], likes: [], friendships: [], purchases: [], reports: [] }); return; }
       setStatus('loading');
       try { await load(); setError(null); } catch (e) { setError(frError(e)); }
       if (alive) setStatus('ready');
@@ -120,13 +124,20 @@ function useOnlineStore() {
     const byPost = {};
     for (const l of data.likes) (byPost[l.post_id] = byPost[l.post_id] || []).push(l.user_id);
 
-    const posts = data.posts.map((p) => {
+    const iAmAdmin = !!data.profiles.find((pr) => pr.id === uid)?.is_admin;
+    const myReports = new Set(data.reports.filter((r) => r.user_id === uid).map((r) => r.post_id));
+    const reportCount = {};
+    for (const r of data.reports) reportCount[r.post_id] = (reportCount[r.post_id] || 0) + 1;
+
+    // un post signalé n'est plus visible que par son auteur et par l'admin
+    const posts = data.posts.filter((p) => !p.flagged || p.user_id === uid || iAmAdmin).map((p) => {
       const likers = byPost[p.id] || [];
       const likes = likers.length;
       return {
         id: p.id, user: mapId(p.user_id), cat: p.cat, title: p.title, caption: p.caption, place: p.place,
         coords: p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null,
         verified: p.lat != null && p.loc_verified !== false,
+        flagged: !!p.flagged, reportedByMe: myReports.has(p.id), reports: reportCount[p.id] || 0,
         photo: p.photo_url, mine: p.user_id === uid, date: new Date(p.created_at).getTime(),
         likes, weightedLikes: likers.reduce((s, u) => s + likeWeight(baseAura[u] || 0), 0),
         views: Math.max(10, likes), // pas de compteur de vues : 10 likes de poids plein = bonus maximal
@@ -238,13 +249,25 @@ function useOnlineStore() {
 
   // verified : position GPS ou lieu enregistré dans la photo (false si choisi à la main)
   const publish = async ({ cat, title, photo, place, coords, verified, caption }) => {
+    // photo déjà postée sur AuraFarm ? (vérifié avant l'envoi, puis de nouveau par la base)
+    const phash = await photoHash(photo);
+    if (phash) {
+      const { data: seen } = await supabase.rpc('photo_seen', { h: phash });
+      if (seen) throw new Error(t(DUPLICATE_MSG));
+    }
     const photo_url = await uploadPhoto(uid, photo, 'exploit');
-    const row = { cat, title, caption, place, lat: coords?.lat ?? null, lng: coords?.lng ?? null, photo_url, loc_verified: !!verified };
+    const row = { cat, title, caption, place, lat: coords?.lat ?? null, lng: coords?.lng ?? null, photo_url, loc_verified: !!verified, phash };
     let { error: e } = await supabase.from('posts').insert(row);
-    if (e && /loc_verified/.test(e.message)) {
-      // base pas encore mise à jour (colonne absente) : on publie quand même, sans l'info
+    if (e && /loc_verified|phash/.test(e.message)) {
+      // base pas encore mise à jour (colonnes absentes) : on publie quand même, sans ces infos
       delete row.loc_verified;
+      delete row.phash;
       ({ error: e } = await supabase.from('posts').insert(row));
+    }
+    if (e && /PHOTO_DEJA_POSTEE/.test(e.message)) {
+      const marker = '/object/public/photos/';
+      await supabase.storage.from('photos').remove([decodeURIComponent(photo_url.slice(photo_url.indexOf(marker) + marker.length))]);
+      throw new Error(t(DUPLICATE_MSG));
     }
     if (e) throw new Error(frError(e));
     await load();
@@ -261,6 +284,19 @@ function useOnlineStore() {
     const { error: e } = await supabase.from('posts').delete().eq('id', postId);
     if (e) throw new Error(frError(e));
     setData((d) => ({ ...d, posts: d.posts.filter((p) => p.id !== postId), likes: d.likes.filter((l) => l.post_id !== postId) }));
+  };
+
+  // « C'est fake » : un signalement par personne et par post
+  const report = async (postId) => {
+    const { error: e } = await supabase.from('reports').insert({ post_id: postId });
+    if (e && !/duplicate|unique/i.test(e.message)) throw new Error(frError(e));
+    await load();
+  };
+  // admin : garder un post signalé (il ne peut plus être signalé ensuite)
+  const keepPost = async (postId) => {
+    const { error: e } = await supabase.rpc('keep_post', { p: postId });
+    if (e) throw new Error(frError(e));
+    await load();
   };
 
   // like optimiste : le cœur change tout de suite, la base suit
@@ -361,6 +397,7 @@ function useOnlineStore() {
 
   return {
     status, error, refreshing, ...derived, purchaseReturn, clearPurchaseReturn, buy, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
+    report, keepPost,
     refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };

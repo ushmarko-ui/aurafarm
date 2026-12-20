@@ -68,6 +68,8 @@ export const likeWeight = (likerAura) => Math.max(0.05, Math.min(1, likerAura / 
 // aura du post = base × (1 + bonus), bonus = taux de likes pondéré × 2, plafonné à 2
 export function computeAura(post) {
   const base = catById(post.cat).base;
+  // post signalé par la communauté : 0 aura tant que l'admin ne l'a pas gardé
+  if (post.flagged) return { base, rate: 0, bonus: 0, mult: 0, total: 0 };
   const rate = post.views > 0 ? post.weightedLikes / post.views : 0;
   const bonus = Math.min(2, rate * 2);
   return { base, rate, bonus, mult: 1 + bonus, total: Math.round(base * (1 + bonus)) };
