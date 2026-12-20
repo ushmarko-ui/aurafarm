@@ -593,3 +593,53 @@ $$;
 drop trigger if exists on_profile_theme on public.profiles;
 create trigger on_profile_theme before update of theme on public.profiles
   for each row execute function public.check_theme();
+
+-- ─── Cadres, pseudos stylés, bannières (boutique) ──────────────────────
+-- Ce que chacun a équipé, visible par tout le monde. Un objet ne s'équipe que s'il a été acheté.
+alter table public.profiles add column if not exists frame text;
+alter table public.profiles add column if not exists name_style text;
+alter table public.profiles add column if not exists banner text;
+grant update (frame, name_style, banner) on public.profiles to authenticated;
+
+create or replace function public.check_cosmetics()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.frame is distinct from old.frame and new.frame is not null and not exists (
+    select 1 from public.purchases p where p.user_id = new.id and p.item = 'frame:' || new.frame) then
+    new.frame := old.frame;
+  end if;
+  if new.name_style is distinct from old.name_style and new.name_style is not null and not exists (
+    select 1 from public.purchases p where p.user_id = new.id and p.item = 'name:' || new.name_style) then
+    new.name_style := old.name_style;
+  end if;
+  if new.banner is distinct from old.banner and new.banner is not null and not exists (
+    select 1 from public.purchases p where p.user_id = new.id and p.item = 'banner:' || new.banner) then
+    new.banner := old.banner;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists on_profile_cosmetics on public.profiles;
+create trigger on_profile_cosmetics before update of frame, name_style, banner on public.profiles
+  for each row execute function public.check_cosmetics();
+
+-- ─── Boost d'exploit ───────────────────────────────────────────────────
+-- Payé via Stripe : le post est « à la une » dans Pour toi jusqu'à boosted_until (24 h).
+-- Seule la fonction stripe-webhook le règle ; un nouveau post ne peut pas se l'attribuer.
+alter table public.posts add column if not exists boosted_until timestamptz;
+grant select, update (boosted_until) on public.posts to service_role;
+
+create or replace function public.check_new_post()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  new.flagged := false;
+  new.review_ok := false;
+  new.views := 0; -- personne ne choisit son nombre de vues
+  new.boosted_until := null; -- le boost ne s'obtient qu'en payant
+  if exists (select 1 from unnest(coalesce(new.phashes, array[new.phash])) x
+              where x is not null and public.photo_seen(x)) then
+    raise exception 'PHOTO_DEJA_POSTEE';
+  end if;
+  return new;
+end;
+$$;

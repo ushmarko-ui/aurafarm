@@ -1,7 +1,7 @@
 // Crée une page de paiement Stripe pour un objet de la boutique.
 // Appelée par le site avec la session de l'utilisateur ; renvoie { url } vers Stripe.
 // Secret nécessaire (Supabase → Edge Functions → Secrets) : STRIPE_SECRET_KEY
-import { CATALOG, adminClient } from '../_shared/shop.ts';
+import { productFor, adminClient } from '../_shared/shop.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -30,12 +30,19 @@ Deno.serve(async (req) => {
   let body: { item?: string; returnUrl?: string } = {};
   try { body = await req.json(); } catch { /* corps vide */ }
   const item = String(body.item || '');
-  const product = CATALOG[item];
+  const product = productFor(item);
   if (!product) return json({ error: 'Objet inconnu.' }, 400);
 
-  // déjà possédé ?
+  // boost : seulement un de ses propres posts, et pas s'il est déjà à la une
+  if (item.startsWith('boost:')) {
+    const { data: post } = await admin.from('posts').select('user_id, boosted_until').eq('id', item.slice(6)).single();
+    if (!post || post.user_id !== user.id) return json({ error: 'Tu ne peux booster que tes propres exploits.' }, 403);
+    if (post.boosted_until && new Date(post.boosted_until) > new Date()) return json({ error: 'Cet exploit est déjà à la une.' }, 409);
+  }
+
+  // déjà possédé ? (le pack couvre les auras et les décors)
   const covers = item.startsWith('theme:') || item.startsWith('decor:') ? [item, 'pack'] : [item];
-  const { data: owned } = await admin.from('purchases').select('item').eq('user_id', user.id).in('item', covers);
+  const { data: owned } = item.startsWith('boost:') ? { data: [] } : await admin.from('purchases').select('item').eq('user_id', user.id).in('item', covers);
   if (owned && owned.length) return json({ error: 'Tu possèdes déjà cet objet.' }, 409);
   if (item === 'ultimate') {
     const { data: pr } = await admin.from('profiles').select('is_ultimate').eq('id', user.id).single();

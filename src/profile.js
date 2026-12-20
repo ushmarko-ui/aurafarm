@@ -6,7 +6,7 @@ import { themedStyles, FONT, ThemeContext, themeById, THEMES } from './theme';
 import { useStore, ME_ID } from './store';
 import { t, num } from './i18n';
 import { titleFor, timeAgo, computeAura, catById } from './data';
-import { Avatar, Glass, GlassButton, ULTIMATE_GOLD } from './components';
+import { Avatar, Glass, GlassButton, ULTIMATE_GOLD, nameStyle, ProfileBanner } from './components';
 
 // Fiche profil d'un membre (s'ouvre en touchant son nom ou sa photo) et fenêtre des notifications.
 
@@ -66,12 +66,13 @@ function ProfileSheetInner() {
           <Pressable onPress={closeProfile} hitSlop={10} style={st.close} accessibilityRole="button" accessibilityLabel={t('Fermer')}>
             <Icon name="close" size={22} color={C.sub} />
           </Pressable>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center' }}>
+          {!!person.banner && <ProfileBanner id={person.banner} height={120} style={st.banner} />}
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', paddingTop: person.banner ? 50 : 0 }}>
             <Pressable onPress={person.photo ? () => setZoom(true) : undefined} disabled={!person.photo} accessibilityRole="imagebutton" accessibilityLabel={t('Agrandir la photo de profil')}>
               <Avatar person={person} size={92} />
             </Pressable>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 16 }}>
-              <Text style={st.name}>{person.name}</Text>
+              <Text style={[st.name, nameStyle(person)]}>{person.name}</Text>
               {person.ultimate && <Icon name="crown" size={18} color={ULTIMATE_GOLD} style={{ marginLeft: 6 }} />}
             </View>
             <Text style={st.sub}>{person.handle}</Text>
@@ -271,7 +272,7 @@ export function CommentsSheet({ postId, onClose }) {
                 </Pressable>
                 <View style={{ flex: 1, marginLeft: 10 }}>
                   <Text style={{ color: C.text, lineHeight: 20 }}>
-                    <Text style={{ fontWeight: '800' }} onPress={() => openProfile(c.user)}>{c.person.name}</Text>
+                    <Text style={[{ fontWeight: '800' }, nameStyle(c.person)]} onPress={() => openProfile(c.user)}>{c.person.name}</Text>
                     <Text style={st.sub}>  {timeAgo(c.at)}</Text>
                   </Text>
                   <Text style={{ color: C.text, fontSize: 15, lineHeight: 21, marginTop: 2 }}>{c.body}</Text>
@@ -474,7 +475,8 @@ export function PersonPress({ id, children, style }) {
 
 const useThemed = themedStyles(({ C }) => StyleSheet.create({
   back: { flex: 1, backgroundColor: 'rgba(3,5,15,0.72)', alignItems: 'center', justifyContent: 'center', padding: 18 },
-  card: { width: '100%', maxWidth: 440, maxHeight: '88%', padding: 22 },
+  card: { width: '100%', maxWidth: 440, maxHeight: '88%', padding: 22, overflow: 'hidden' },
+  banner: { position: 'absolute', top: 0, left: 0, right: 0 },
   close: { position: 'absolute', top: 14, right: 14, zIndex: 2 },
   name: { color: C.text, fontSize: 20, fontFamily: FONT.display },
   sub: { color: C.sub, fontSize: 13 },

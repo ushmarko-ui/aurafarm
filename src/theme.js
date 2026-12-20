@@ -19,10 +19,6 @@ export const BASE = {
 const THEME_DEFS = [
   { id: 'or', name: 'Or pâle', desc: "L'aura d'origine.", aura: '#F6D58E', auraHot: '#FFF4DA', rgb: '246,213,142', fx: 'none', particles: 'none', glass: 0, sky: 0, price: 0 },
   { id: 'jade', name: 'Jade', desc: "Des lucioles vertes qui flottent sur toute l'appli.", aura: '#86EFC0', auraHot: '#E3FFF2', rgb: '134,239,192', fx: 'none', particles: 'fireflies', glass: 0.08, sky: 0.06, price: 0.99 },
-  { id: 'givre', name: 'Givre', desc: "La neige tombe sur toute l'appli, des cristaux scintillent autour de toi.", aura: '#A9DDF5', auraHot: '#EAF8FF', rgb: '169,221,245', fx: 'sparkle', particles: 'snow', glass: 0.12, sky: 0.1, price: 1.99 },
-  { id: 'braise', name: 'Braise', desc: "Des braises montent de l'écran, ta lumière vacille comme un feu.", aura: '#FF9F6B', auraHot: '#FFE6D6', rgb: '255,159,107', fx: 'flicker', particles: 'embers', glass: 0.09, sky: 0.08, price: 1.99 },
-  { id: 'blanche', name: 'Lumière blanche', desc: "Une poussière de lumière qui flotte, un halo qui respire.", aura: '#F2F2F2', auraHot: '#FFFFFF', rgb: '242,242,242', fx: 'pulse', particles: 'motes', glass: 0.12, sky: 0.04, price: 2.99 },
-  { id: 'comete', name: 'Comète', desc: "Des comètes traversent l'écran, des éclats tournent autour de toi.", aura: '#9BB8FF', auraHot: '#E8EEFF', rgb: '155,184,255', fx: 'orbit', particles: 'comets', glass: 0.1, sky: 0.08, price: 2.99 },
   { id: 'spectre', name: 'Spectre', desc: "Des étincelles violettes et roses, une lumière qui change de couleur.", aura: '#C4B5FD', auraHot: '#F1EDFF', rgb: '196,181,253', rgb2: '255,154,213', fx: 'shift', particles: 'sparkles', glass: 0.1, sky: 0.1, price: 3.99 },
   { id: 'aurore', name: 'Aurore boréale', desc: "Poussière d'aurore et lumière qui ondule du vert au violet.", aura: '#7CF5C8', auraHot: '#E6FFF6', rgb: '124,245,200', rgb2: '182,156,255', fx: 'shift', particles: 'aurora', glass: 0.09, sky: 0.1, price: 4.99 },
 ];
@@ -35,6 +31,36 @@ export const DECORS = [
   { id: 'cosmos', name: 'Cosmos', desc: 'Nébuleuse, planète et pluie d’étoiles.', price: 3.99 },
 ];
 export const decorById = (id) => DECORS.find((d) => d.id === id) || DECORS[0];
+
+// ─── Cadres de photo : un anneau animé autour de la photo de profil, visible partout ─
+export const FRAMES = [
+  { id: null, name: 'Aucun cadre', desc: 'Ta photo, sans cadre.', price: 0 },
+  { id: 'flammes', name: 'Flammes', desc: 'Un anneau de feu qui tourne autour de ta photo.', colors: ['#FF3D00', '#FFB300', '#FF6D00', '#FFD180'], price: 1.99 },
+  { id: 'eclair', name: 'Éclair', desc: 'Un anneau électrique bleu et violet.', colors: ['#00E5FF', '#7C4DFF', '#18FFFF', '#B388FF'], price: 1.99 },
+  { id: 'couronne', name: 'Couronne royale', desc: 'Un anneau d’or et une couronne au-dessus de ta photo.', colors: ['#FFE082', '#FFB300', '#FFF8E1', '#FFCA28'], crown: true, price: 2.99 },
+];
+export const frameById = (id) => FRAMES.find((f) => f.id === id && id) || null;
+
+// ─── Pseudos stylés : ton nom en couleur qui brille (fil, profil, commentaires) ─
+export const NAME_STYLES = [
+  { id: null, name: 'Pseudo normal', desc: 'Ton nom, sans effet.', price: 0 },
+  { id: 'dore', name: 'Doré', desc: 'Ton nom en or, avec un reflet lumineux.', color: '#FFD36B', glow: '#FFB300', price: 0.99 },
+  { id: 'neon', name: 'Néon', desc: 'Ton nom qui brille comme un néon bleu.', color: '#7DF9FF', glow: '#00E5FF', price: 0.99 },
+  { id: 'feu', name: 'Feu', desc: 'Ton nom qui rougeoie comme une flamme.', color: '#FFA36B', glow: '#FF3D00', price: 0.99 },
+];
+export const nameStyleById = (id) => NAME_STYLES.find((n) => n.id === id && id) || null;
+
+// ─── Bannières : le fond en haut de ta fiche profil ───────────────────
+export const BANNERS = [
+  { id: null, name: 'Aucune bannière', desc: 'Le fond de ta fiche reste simple.', price: 0 },
+  { id: 'coucher', name: 'Coucher de soleil', desc: 'Un ciel orange et violet en haut de ton profil.', colors: ['#FF7E5F', '#FEB47B', '#86377B'], price: 1.49 },
+  { id: 'ocean', name: 'Océan', desc: 'Des bleus profonds, comme sous la mer.', colors: ['#00C6FB', '#005BEA', '#0B1E4D'], price: 1.49 },
+  { id: 'galaxie', name: 'Galaxie', desc: 'Une nébuleuse violette pleine d’étoiles.', colors: ['#1B0B3B', '#5B2A86', '#C04ACD'], stars: true, price: 1.49 },
+];
+export const bannerById = (id) => BANNERS.find((b) => b.id === id && id) || null;
+
+// ─── Boost : un de tes exploits à la une dans « Pour toi » pendant 24 h ─
+export const BOOST = { id: 'boost', name: 'Boost 24 h', desc: 'Ton exploit passe à la une dans « Pour toi » pendant 24 heures.', price: 0.99 };
 
 // tout débloquer d'un coup
 export const PACK = { id: 'legende', name: 'Pack Légende', desc: 'Toutes les auras et tous les décors, pour toujours.', price: 9.99 };

@@ -4,7 +4,7 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
-import { themedStyles, THEMES, ThemeContext, themeById, formatPrice, DECORS, decorById, PACK, ULTIMATE, FONT } from './theme';
+import { themedStyles, THEMES, ThemeContext, themeById, formatPrice, DECORS, decorById, PACK, ULTIMATE, FONT, FRAMES, NAME_STYLES, BANNERS, BOOST } from './theme';
 import { AuraBackdrop } from './scenes';
 import { CATEGORIES, catById, computeAura, titleFor, nextTitle, TITLES, exploitIntensity, guessCategory, formatMonth, auraIntensity } from './data';
 import { useStore, ME_ID } from './store';
@@ -14,7 +14,7 @@ import { searchPlaces, placeName } from './places';
 import { NotifBell, ProfileViewers, PersonPress, LikersSheet } from './profile';
 import { PeopleSearch } from './social';
 import { Segmented, MorphButton } from './fx';
-import { Avatar, AuraChip, ScreenTitle, PostCard, Halo, Glass, GlassButton, ULTIMATE_GOLD, UltimateBadge } from './components';
+import { Avatar, AuraChip, ScreenTitle, PostCard, Halo, Glass, GlassButton, ULTIMATE_GOLD, UltimateBadge, nameStyle, ProfileBanner } from './components';
 const useThemed = themedStyles((t) => makeStyles(t));
 
 const PAD = 18;
@@ -39,7 +39,8 @@ export function FeedScreen({ top, hideBrand = false }) {
       return posts.filter((p) => circle.has(p.user)).map((p) => ({ post: p }));
     }
     const now = Date.now();
-    const isFeatured = (p) => people[p.user]?.ultimate && now - p.date < FEATURED_FOR;
+    // à la une : les Aura Farmers Ultimes (3 jours) et les exploits boostés (24 h, payé)
+    const isFeatured = (p) => p.boostedUntil > now || (people[p.user]?.ultimate && now - p.date < FEATURED_FOR);
     // admin : les posts signalés en premier, pour les vérifier
     const toReview = isAdmin ? posts.filter((p) => p.flagged).map((p) => ({ post: p })) : [];
     const rest = isAdmin ? posts.filter((p) => !p.flagged) : posts;
@@ -266,6 +267,8 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
+      {/* bannière achetée en boutique, derrière le haut du profil */}
+      {!!me.banner && <ProfileBanner id={me.banner} height={top + 130} style={{ position: 'absolute', top: 0, left: 0, right: 0 }} />}
       <Pressable onPress={onOpenShop} style={[st.shopBtnWrap, { top: top + 8 }]} hitSlop={8} accessibilityRole="button">
         <Glass radius={999} interactive style={st.shopBtn}>
           <Icon name="storefront-outline" size={18} color={C.text} />
@@ -284,7 +287,7 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
             {!!photo && <Pressable onPress={() => { savePhoto(null); setPhotoMenu(false); }} style={st.photoMenuItem}><Icon name="close-circle-outline" size={18} color={C.sub} /><Text style={[st.photoMenuText, { color: C.sub }]}>{t('Retirer la photo')}</Text></Pressable>}
           </Glass>
         )}
-        <Text style={st.loreName}>{me.name}</Text>
+        <Text style={[st.loreName, nameStyle(me)]}>{me.name}</Text>
         <Text style={st.rowSub}>{me.handle}</Text>
         {!!me.bio && <Text style={st.bio}>{me.bio}</Text>}
         <Pressable onPress={() => { setPhotoMenu(false); setEditing(true); }} hitSlop={6} accessibilityRole="button" style={{ marginTop: 12 }}>
@@ -843,18 +846,30 @@ const fxLabel = (fx) => t(FX_LABEL[fx]);
 // Dans l'appli mobile, Apple et Google imposent leurs propres paiements : en attendant,
 // on y affiche « Bientôt disponible » (les achats faits sur le site s'y retrouvent quand même).
 const CAN_BUY = Platform.OS === 'web';
-const itemKey = (kind, id) => (kind === 'theme' || kind === 'decor' ? `${kind}:${id}` : kind === 'pack' ? 'pack' : 'ultimate');
+const itemKey = (kind, id) => (kind === 'pack' ? 'pack' : kind === 'ultimate' ? 'ultimate' : `${kind}:${id}`);
+// cadres, pseudos, bannières : la liste et ce qui est équipé sur le profil
+const COSMETICS = { frame: { list: FRAMES, field: 'frame' }, name: { list: NAME_STYLES, field: 'nameStyle' }, banner: { list: BANNERS, field: 'banner' } };
+const SHELVES = [['theme', 'Auras'], ['decor', 'Décors'], ['frame', 'Cadres'], ['name', 'Pseudo'], ['banner', 'Bannières'], ['boost', 'Boost']];
+const hoursLeft = (until) => Math.max(1, Math.ceil((until - Date.now()) / 3600000));
 
 export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDecors, onEquip, onBack }) {
   const { C, st } = useThemed();
-  const { me, myAura, packOwned: packBought, purchaseReturn, clearPurchaseReturn } = useStore();
-  const [shelf, setShelf] = useState('theme'); // theme | decor
+  const { me, myAura, posts, packOwned: packBought, purchaseReturn, clearPurchaseReturn, ownedFrames, ownedNames, ownedBanners } = useStore();
+  const [shelf, setShelf] = useState('theme'); // theme | decor | frame | name | banner | boost
   const [sel, setSel] = useState({ kind: 'theme', id: themeId });
+  const owned = { frame: ownedFrames, name: ownedNames, banner: ownedBanners };
+  const myPosts = useMemo(() => posts.filter((p) => p.mine), [posts]);
+  const boostPost = sel.kind === 'boost' ? myPosts.find((p) => p.id === sel.id) : null;
+  const cosmetic = COSMETICS[sel.kind];
 
   const packOwned = packBought || (ownedThemes.length >= THEMES.length && ownedDecors.length >= DECORS.length);
-  const item = sel.kind === 'ultimate' ? ULTIMATE : sel.kind === 'pack' ? PACK : sel.kind === 'decor' ? decorById(sel.id) : themeById(sel.id);
-  const isOwned = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? ownedDecors.includes(sel.id) : ownedThemes.includes(sel.id);
-  const equipped = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? decorId === sel.id : themeId === sel.id;
+  const item = sel.kind === 'ultimate' ? ULTIMATE : sel.kind === 'pack' ? PACK : sel.kind === 'decor' ? decorById(sel.id)
+    : sel.kind === 'boost' ? BOOST : cosmetic ? cosmetic.list.find((x) => x.id === sel.id) || cosmetic.list[0] : themeById(sel.id);
+  const isOwned = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? ownedDecors.includes(sel.id)
+    : sel.kind === 'boost' ? false : cosmetic ? owned[sel.kind].includes(sel.id) : ownedThemes.includes(sel.id);
+  const equipped = sel.kind === 'ultimate' ? me.ultimate : sel.kind === 'pack' ? packOwned : sel.kind === 'decor' ? decorId === sel.id
+    : sel.kind === 'boost' ? !!boostPost && boostPost.boostedUntil > Date.now()
+      : cosmetic ? (me[cosmetic.field] || null) === sel.id : themeId === sel.id;
 
   const pick = (kind, id) => {
     setSel({ kind, id });
@@ -862,7 +877,8 @@ export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDe
   };
   const openShelf = (k) => {
     setShelf(k);
-    pick(k, k === 'decor' ? decorId : themeId);
+    if (k === 'boost') { if (myPosts[0]) pick('boost', myPosts[0].id); else setSel({ kind: 'boost', id: null }); }
+    else pick(k, k === 'decor' ? decorId : COSMETICS[k] ? me[COSMETICS[k].field] || null : themeId);
   };
 
   // l'aperçu : l'aura choisie (ou celle équipée) sur le décor choisi (ou celui équipé)
@@ -880,11 +896,15 @@ export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDe
         </Pressable>
         <ScreenTitle>{t('Boutique')}</ScreenTitle>
         {purchaseReturn && <PurchaseNotice kind={purchaseReturn} onClose={clearPurchaseReturn} />}
-        <Text style={st.sub}>{t("Des auras animées pour ton halo et des décors vivants pour le fond de l'appli.")}</Text>
+        <Text style={st.sub}>{t('Auras, décors, cadres, pseudos et bannières : ce que tu équipes, tout le monde le voit.')}</Text>
 
-        <ThemeContext.Provider value={previewTheme}>
-          <ShopPreview myAura={myAura} scene={previewScene} item={item} kind={sel.kind} />
-        </ThemeContext.Provider>
+        {cosmetic || sel.kind === 'boost' ? (
+          <CosmeticPreview person={{ ...me, ...(cosmetic ? { [cosmetic.field]: sel.id } : {}) }} post={boostPost} kind={sel.kind} />
+        ) : (
+          <ThemeContext.Provider value={previewTheme}>
+            <ShopPreview myAura={myAura} scene={previewScene} item={item} kind={sel.kind} />
+          </ThemeContext.Provider>
+        )}
 
         <UltimateCard on={sel.kind === 'ultimate'} owned={me.ultimate} onPress={() => pick('ultimate', ULTIMATE.id)} />
 
@@ -903,8 +923,54 @@ export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDe
           </Glass>
         </Pressable>
 
-        <Segmented options={[['theme', t('Auras')], ['decor', t('Décors')]]} value={shelf} onChange={openShelf}
-          glassProps={{ interactive: true }} style={{ marginTop: 18, marginBottom: 14 }} textStyle={st.segText} textOnStyle={st.segTextOn} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 18, marginBottom: 14, marginHorizontal: -PAD }} contentContainerStyle={{ paddingHorizontal: PAD, gap: 8 }}>
+          {SHELVES.map(([k, label]) => (
+            <Pressable key={k} onPress={() => openShelf(k)} accessibilityRole="tab" accessibilityState={{ selected: shelf === k }}>
+              <Glass radius={999} interactive tint={shelf === k ? 'rgba(255,255,255,0.18)' : undefined} style={st.shelfChip}>
+                <Text style={shelf === k ? st.segTextOn : st.segText}>{t(label)}</Text>
+              </Glass>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {!!COSMETICS[shelf] && COSMETICS[shelf].list.map((x) => {
+          const on = sel.kind === shelf && sel.id === x.id;
+          return (
+            <Pressable key={String(x.id)} onPress={() => pick(shelf, x.id)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ marginBottom: 8 }}>
+              <Glass radius={24} interactive tint={on ? 'rgba(255,255,255,0.12)' : undefined} style={st.themeRow}>
+                <CosmeticThumb kind={shelf} id={x.id} />
+                <View style={{ flex: 1, marginLeft: 16 }}>
+                  <Text style={st.rowName}>{t(x.name)}</Text>
+                  <Text style={[st.rowSub, { marginTop: 2, lineHeight: 17 }]}>{t(x.desc)}</Text>
+                </View>
+                <ItemState mine={owned[shelf].includes(x.id)} equipped={(me[COSMETICS[shelf].field] || null) === x.id} price={x.price} />
+              </Glass>
+            </Pressable>
+          );
+        })}
+
+        {shelf === 'boost' && (
+          <>
+            <Text style={[st.rowSub, { marginBottom: 10, lineHeight: 17 }]}>{t(BOOST.desc)}</Text>
+            {myPosts.length === 0 && <Text style={st.sub}>{t('Poste un exploit pour pouvoir le booster.')}</Text>}
+            {myPosts.map((p) => {
+              const on = sel.kind === 'boost' && sel.id === p.id;
+              const live = p.boostedUntil > Date.now();
+              return (
+                <Pressable key={p.id} onPress={() => pick('boost', p.id)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ marginBottom: 8 }}>
+                  <Glass radius={22} interactive tint={on ? 'rgba(255,255,255,0.12)' : undefined} style={st.themeRow}>
+                    {p.photo ? <Image source={{ uri: p.photo }} style={st.boostThumb} /> : <View style={[st.boostThumb, { alignItems: 'center', justifyContent: 'center' }]}><Icon name={catById(p.cat).icon} size={22} color={C.aura} /></View>}
+                    <View style={{ flex: 1, marginLeft: 14 }}>
+                      <Text style={st.rowName} numberOfLines={1}>{p.title || t(catById(p.cat).label)}</Text>
+                      <Text style={st.rowSub}>{live ? t('À la une encore {n} h', { n: hoursLeft(p.boostedUntil) }) : t('{n} likes', { n: num(p.likes) })}</Text>
+                    </View>
+                    {live ? <Icon name="crown" size={20} color={ULTIMATE_GOLD} /> : <Text style={{ color: C.text, fontWeight: '700' }}>{formatPrice(BOOST.price)}</Text>}
+                  </Glass>
+                </Pressable>
+              );
+            })}
+          </>
+        )}
 
         {shelf === 'theme' && THEMES.map((th) => {
           const on = sel.kind === 'theme' && sel.id === th.id;
@@ -957,8 +1023,49 @@ export function ShopScreen({ top, bottom, themeId, decorId, ownedThemes, ownedDe
       </ScrollView>
 
       <ThemeContext.Provider value={previewTheme}>
-        <ShopFooter bottom={bottom} item={item} kind={sel.kind} itemId={itemKey(sel.kind, sel.id)} isOwned={isOwned} equipped={equipped} onEquip={() => onEquip(sel.kind, sel.id)} />
+        {!(sel.kind === 'boost' && !boostPost) && (
+          <ShopFooter bottom={bottom} item={item} kind={sel.kind} itemId={itemKey(sel.kind, sel.id)} isOwned={isOwned} equipped={equipped}
+            boostedUntil={boostPost?.boostedUntil} onEquip={() => onEquip(sel.kind, sel.id)} />
+        )}
       </ThemeContext.Provider>
+    </View>
+  );
+}
+
+// aperçu d'un cadre, d'un pseudo ou d'une bannière : ta fiche telle que les autres la verront
+function CosmeticPreview({ person, post, kind }) {
+  const { C, st } = useThemed();
+  if (kind === 'boost') {
+    return (
+      <Glass radius={28} style={[st.cosPreview, { alignItems: 'center' }]}>
+        <View style={st.boostPreviewTag}><Icon name="crown" size={14} color={ULTIMATE_GOLD} /><Text style={{ color: ULTIMATE_GOLD, fontWeight: '800', marginLeft: 6, fontSize: 12 }}>{t('À la une')}</Text></View>
+        {post?.photo ? <Image source={{ uri: post.photo }} style={st.boostPreviewImg} /> : <View style={[st.boostPreviewImg, { alignItems: 'center', justifyContent: 'center' }]}><Icon name="rocket-launch-outline" size={40} color={C.aura} /></View>}
+        <Text style={[st.rowName, { marginTop: 10 }]} numberOfLines={1}>{post ? post.title || t(catById(post.cat).label) : t(BOOST.name)}</Text>
+        <Text style={[st.rowSub, { marginTop: 2 }]}>{t('Tout en haut de « Pour toi » pour tout le monde')}</Text>
+      </Glass>
+    );
+  }
+  return (
+    <Glass radius={28} style={[st.cosPreview, { overflow: 'hidden', paddingTop: 0 }]}>
+      <ProfileBanner id={person.banner} height={96} style={{ position: 'absolute', top: 0, left: 0, right: 0 }} />
+      <View style={{ alignItems: 'center', paddingTop: person.banner ? 54 : 22 }}>
+        <Avatar person={person} size={76} halo={false} />
+        <Text style={[st.loreName, { marginTop: 14 }, nameStyle(person)]}>{person.name}</Text>
+        <Text style={st.rowSub}>{person.handle}</Text>
+      </View>
+    </Glass>
+  );
+}
+
+// la petite image à gauche de chaque cadre, pseudo ou bannière
+function CosmeticThumb({ kind, id }) {
+  const { C, st } = useThemed();
+  const { me } = useStore();
+  if (kind === 'frame') return <View style={st.cosThumb}><Avatar person={{ ...me, frame: id, ultimate: false }} size={40} halo={false} /></View>;
+  if (kind === 'name') return <View style={st.cosThumb}><Text style={[{ color: C.text, fontSize: 20, fontFamily: FONT.display }, nameStyle({ nameStyle: id })]}>Aa</Text></View>;
+  return (
+    <View style={[st.cosThumb, { overflow: 'hidden', borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.06)' }]}>
+      {id ? <ProfileBanner id={id} height={52} style={StyleSheet.absoluteFill} /> : <Icon name="image-off-outline" size={20} color={C.sub} />}
     </View>
   );
 }
@@ -1036,7 +1143,7 @@ function Swatch() {
 }
 
 // panneau de verre flottant en bas de la boutique
-function ShopFooter({ bottom, item, kind, itemId, isOwned, equipped, onEquip }) {
+function ShopFooter({ bottom, item, kind, itemId, isOwned, equipped, onEquip, boostedUntil }) {
   const { C, st } = useThemed();
   const { buy } = useStore();
   const [paying, setPaying] = useState(false);
@@ -1048,7 +1155,10 @@ function ShopFooter({ bottom, item, kind, itemId, isOwned, equipped, onEquip }) 
     try { await buy(itemId); } // la page part chez Stripe
     catch (e) { setErr(e.message); setPaying(false); }
   };
-  const equippedLabel = kind === 'ultimate' ? t('Tu es Aura Farmer Ultime') : kind === 'pack' ? t('Pack possédé') : kind === 'decor' ? t('Décor équipé') : t('Aura équipée');
+  const equippedLabel = {
+    ultimate: t('Tu es Aura Farmer Ultime'), pack: t('Pack possédé'), decor: t('Décor équipé'), frame: t('Cadre équipé'),
+    name: t('Pseudo équipé'), banner: t('Bannière équipée'), boost: boostedUntil ? t('À la une encore {n} h', { n: hoursLeft(boostedUntil) }) : '',
+  }[kind] || t('Aura équipée');
   const itemName = t(item.name);
   return (
     <View style={[st.shopFooterWrap, { bottom: Math.max(bottom, 14) }]}>
@@ -1056,9 +1166,9 @@ function ShopFooter({ bottom, item, kind, itemId, isOwned, equipped, onEquip }) 
         {equipped
           ? <GlassButton label={equippedLabel} ghost />
           : isOwned
-            ? <GlassButton label={t('Équiper {item}', { item: itemName })} onPress={onEquip} />
+            ? <GlassButton label={item.price ? t('Équiper {item}', { item: itemName }) : t('Choisir « {item} »', { item: itemName })} onPress={onEquip} />
             : CAN_BUY
-              ? <GlassButton label={paying ? t('Ouverture du paiement…') : t('Acheter · {price}', { price: formatPrice(item.price) })} onPress={paying ? undefined : onBuy} loading={paying} />
+              ? <GlassButton label={paying ? t('Ouverture du paiement…') : kind === 'boost' ? t('Booster 24 h · {price}', { price: formatPrice(item.price) }) : t('Acheter · {price}', { price: formatPrice(item.price) })} onPress={paying ? undefined : onBuy} loading={paying} />
               : <GlassButton label={t('Bientôt disponible · {price}', { price: formatPrice(item.price) })} ghost disabled />}
         {err && <Text style={{ color: C.text, textAlign: 'center', marginTop: 10, fontSize: 13 }}>{err}</Text>}
       </Glass>
@@ -1067,6 +1177,12 @@ function ShopFooter({ bottom, item, kind, itemId, isOwned, equipped, onEquip }) 
 }
 
 const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
+  shelfChip: { paddingHorizontal: 16, paddingVertical: 9 },
+  cosPreview: { marginTop: 16, padding: 18, paddingBottom: 22, minHeight: 200 },
+  cosThumb: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
+  boostThumb: { width: 52, height: 52, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.06)' },
+  boostPreviewTag: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(255,214,107,0.14)', marginBottom: 12 },
+  boostPreviewImg: { width: 150, height: 150, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 2, borderColor: 'rgba(255,214,107,0.6)' },
   wordmark: { color: C.auraHot, fontSize: 26, fontFamily: FONT.heavy, letterSpacing: -0.6 },
   stickyWrap: { position: 'absolute', top: 0, left: PAD, right: PAD },
   sticky: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 18, paddingRight: 6, paddingVertical: 6 },

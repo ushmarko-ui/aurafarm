@@ -3,18 +3,27 @@
 // Montants en centimes d'euro.
 export const CATALOG: Record<string, { name: string; cents: number }> = {
   'theme:jade': { name: 'Aura Jade', cents: 99 },
-  'theme:givre': { name: 'Aura Givre', cents: 199 },
-  'theme:braise': { name: 'Aura Braise', cents: 199 },
-  'theme:blanche': { name: 'Aura Lumière blanche', cents: 299 },
-  'theme:comete': { name: 'Aura Comète', cents: 299 },
   'theme:spectre': { name: 'Aura Spectre', cents: 399 },
   'theme:aurore': { name: 'Aura Aurore boréale', cents: 499 },
   'decor:ocean': { name: 'Décor Océan de nuit', cents: 199 },
   'decor:aurore': { name: 'Décor Aurore boréale', cents: 299 },
   'decor:cosmos': { name: 'Décor Cosmos', cents: 399 },
+  'frame:flammes': { name: 'Cadre Flammes', cents: 199 },
+  'frame:eclair': { name: 'Cadre Éclair', cents: 199 },
+  'frame:couronne': { name: 'Cadre Couronne royale', cents: 299 },
+  'name:dore': { name: 'Pseudo Doré', cents: 99 },
+  'name:neon': { name: 'Pseudo Néon', cents: 99 },
+  'name:feu': { name: 'Pseudo Feu', cents: 99 },
+  'banner:coucher': { name: 'Bannière Coucher de soleil', cents: 149 },
+  'banner:ocean': { name: 'Bannière Océan', cents: 149 },
+  'banner:galaxie': { name: 'Bannière Galaxie', cents: 149 },
   pack: { name: 'Pack Légende', cents: 999 },
   ultimate: { name: 'Aura Farmer Ultime', cents: 1499 },
 };
+
+// le boost d'un exploit (« boost:<id du post> ») : à la une 24 h, s'achète autant de fois qu'on veut
+export const BOOST = { name: 'Boost 24 h', cents: 99 };
+export const productFor = (item: string) => (/^boost:[0-9a-f-]{36}$/.test(item) ? BOOST : CATALOG[item]);
 
 // Client Supabase « admin » (ignore les règles RLS) : seulement côté serveur, jamais dans l'appli.
 import { createClient } from 'npm:@supabase/supabase-js@2';

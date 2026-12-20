@@ -3,7 +3,7 @@
 // Secrets nécessaires : STRIPE_WEBHOOK_SECRET (whsec_…)
 // Stripe n'envoie pas de session Supabase : la vérification JWT est coupée (supabase/config.toml)
 // et c'est la signature Stripe qui prouve que le message est authentique.
-import { CATALOG, adminClient } from '../_shared/shop.ts';
+import { productFor, adminClient } from '../_shared/shop.ts';
 
 const enc = new TextEncoder();
 
@@ -50,9 +50,24 @@ Deno.serve(async (req) => {
 
   const userId = s.client_reference_id || s.metadata?.user_id;
   const item = s.metadata?.item;
-  if (!userId || !item || !CATALOG[item]) return new Response('missing data', { status: 200 });
+  if (!userId || !item || !productFor(item)) return new Response('missing data', { status: 200 });
 
   const admin = adminClient();
+
+  // boost : une ligne d'achat par paiement (stripe_session unique : un renvoi de Stripe ne compte pas deux fois),
+  // puis le post passe à la une pour 24 h
+  if (item.startsWith('boost:')) {
+    const { error: eb } = await admin.from('purchases').insert(
+      { user_id: userId, item: 'boost:' + s.id, stripe_session: s.id, amount_cents: s.amount_total, currency: s.currency },
+    );
+    if (eb && /duplicate|unique/i.test(eb.message)) return new Response('already done', { status: 200 });
+    if (eb) { console.error('boost', eb.message); return new Response('db error', { status: 500 }); }
+    const until = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    const { error: ep } = await admin.from('posts').update({ boosted_until: until }).eq('id', item.slice(6)).eq('user_id', userId);
+    if (ep) { console.error('boost post', ep.message); return new Response('db error', { status: 500 }); }
+    return new Response('ok', { status: 200 });
+  }
+
   const { error } = await admin.from('purchases').upsert(
     { user_id: userId, item, stripe_session: s.id, amount_cents: s.amount_total, currency: s.currency },
     { onConflict: 'user_id,item', ignoreDuplicates: true },

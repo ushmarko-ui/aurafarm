@@ -43,6 +43,8 @@ function Main({ onLang }) {
   const onPublish = (post) => store.publish(post);
 
   const onEquip = (kind, id) => {
+    // cadre, pseudo, bannière : gardés sur le profil (visibles par tous)
+    if (kind === 'frame' || kind === 'name' || kind === 'banner') { store.equipCosmetic(kind, id); return; }
     const next = { ...equip, [kind === 'decor' ? 'decor' : 'theme']: id };
     setEquip(next);
     AsyncStorage.setItem(EQUIP_KEY, JSON.stringify(next)).catch(() => {});

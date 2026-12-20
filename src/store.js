@@ -5,7 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { t } from './i18n';
 import { catById, computeAura, likeWeight } from './data';
-import { THEMES, DECORS } from './theme';
+import { THEMES, DECORS, FRAMES, NAME_STYLES, BANNERS } from './theme';
 import { photoHash } from './phash';
 
 // Toute l'appli lit ses données ici : useStore(). Elles viennent de Supabase.
@@ -85,7 +85,7 @@ function useOnlineStore() {
 
   const load = useCallback(async () => {
     const [pr0, po, li, fr, pu, re, pv, cm] = await Promise.all([
-      supabase.from('profiles').select('id, username, name, avatar_url, bio, theme, is_ultimate, is_admin'),
+      supabase.from('profiles').select('id, username, name, avatar_url, bio, theme, frame, name_style, banner, is_ultimate, is_admin'),
       supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(1000),
       supabase.from('likes').select('post_id, user_id, created_at'),
       supabase.from('friendships').select('requester, addressee, status'),
@@ -95,7 +95,7 @@ function useOnlineStore() {
       supabase.from('comments').select('id, post_id, user_id, body, created_at').order('created_at', { ascending: true }).limit(5000),
     ]);
     // base pas encore mise à jour (colonne bio ou theme absente) : on charge les profils sans elles
-    const pr = pr0.error && /bio|theme/.test(pr0.error.message)
+    const pr = pr0.error && /bio|theme|frame|name_style|banner/.test(pr0.error.message)
       ? await supabase.from('profiles').select('id, username, name, avatar_url, is_ultimate, is_admin')
       : pr0;
     // (colonne « reason » pas encore créée : on relit les signalements sans elle)
@@ -197,6 +197,7 @@ function useOnlineStore() {
         flagged: !!p.flagged, reportedByMe: myReports.has(p.id), reports: reportCount[p.id] || 0, offTopicReports: offTopic[p.id] || 0,
         photo: p.photo_url, photos: p.photos?.length ? p.photos : (p.photo_url ? [p.photo_url] : []),
         mine: p.user_id === uid, date: new Date(p.created_at).getTime(),
+        boostedUntil: p.boosted_until ? new Date(p.boosted_until).getTime() : 0,
         likes, weightedLikes: likers.reduce((s, u) => s + likeWeight(baseAura[u] || 0), 0),
         liked: likers.includes(uid),
         likerIds: likers.map(mapId), // pour la liste « qui a liké »
@@ -210,7 +211,7 @@ function useOnlineStore() {
     const people = {};
     for (const pr of data.profiles) {
       const id = mapId(pr.id);
-      people[id] = { id, name: pr.name, username: pr.username, handle: '@' + pr.username, photo: pr.avatar_url, bio: pr.bio || '', theme: pr.theme || 'or', ultimate: !!pr.is_ultimate, admin: !!pr.is_admin, aura: auraOf[id] || 0 };
+      people[id] = { id, name: pr.name, username: pr.username, handle: '@' + pr.username, photo: pr.avatar_url, bio: pr.bio || '', theme: pr.theme || 'or', frame: pr.frame || null, nameStyle: pr.name_style || null, banner: pr.banner || null, ultimate: !!pr.is_ultimate, admin: !!pr.is_admin, aura: auraOf[id] || 0 };
     }
     const me = people[ME_ID] || { id: ME_ID, name: 'Toi', handle: '', photo: null, aura: auraOf[ME_ID] || 0 };
 
@@ -231,6 +232,10 @@ function useOnlineStore() {
     const pack = bought.has('pack');
     const ownedThemes = THEMES.filter((th) => !th.price || pack || bought.has('theme:' + th.id)).map((th) => th.id);
     const ownedDecors = DECORS.filter((d) => !d.price || pack || bought.has('decor:' + d.id)).map((d) => d.id);
+    // cadres, pseudos, bannières : l'option « aucun » (id null) est toujours possédée
+    const ownedFrames = FRAMES.filter((f) => !f.price || bought.has('frame:' + f.id)).map((f) => f.id);
+    const ownedNames = NAME_STYLES.filter((n) => !n.price || bought.has('name:' + n.id)).map((n) => n.id);
+    const ownedBanners = BANNERS.filter((b) => !b.price || bought.has('banner:' + b.id)).map((b) => b.id);
 
     // notifications : qui a liké tes posts (les plus récents d'abord)
     const myPostById = {};
@@ -248,7 +253,7 @@ function useOnlineStore() {
       .filter((v) => people[v.viewer])
       .map((v) => ({ person: people[v.viewer], at: new Date(v.viewed_at).getTime() }));
 
-    return { notifications, profileViewers, posts, people, me, friendIds, incoming, outgoing, world, suggestions: suggest(world, friendIds, incoming, outgoing), ownedThemes, ownedDecors, packOwned: pack };
+    return { notifications, profileViewers, posts, people, me, friendIds, incoming, outgoing, world, suggestions: suggest(world, friendIds, incoming, outgoing), ownedThemes, ownedDecors, ownedFrames, ownedNames, ownedBanners, packOwned: pack };
   }, [data, uid]);
 
   // ─── actions ───
@@ -405,6 +410,16 @@ function useOnlineStore() {
     await supabase.from('profiles').update({ theme }).eq('id', uid);
   };
 
+  // cadre, pseudo stylé ou bannière équipé (null : aucun). La base vérifie l'achat.
+  const COLUMN = { frame: 'frame', name: 'name_style', banner: 'banner' };
+  const equipCosmetic = async (kind, id) => {
+    const col = COLUMN[kind];
+    if (!col) return;
+    setData((d) => ({ ...d, profiles: d.profiles.map((p) => (p.id === uid ? { ...p, [col]: id } : p)) }));
+    const { error: e } = await supabase.from('profiles').update({ [col]: id }).eq('id', uid);
+    if (e) { setError(frError(e)); load().catch(() => {}); }
+  };
+
   // commentaires d'un post, du plus ancien au plus récent
   const commentsOf = useCallback((postId) => {
     const postOwner = data.posts.find((p) => p.id === postId)?.user_id;
@@ -557,7 +572,7 @@ function useOnlineStore() {
 
   return {
     status, error, refreshing, ...derived, purchaseReturn, clearPurchaseReturn, buy, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
-    report, keepPost, updateProfile, profileId, openProfile, closeProfile, myCounts, profileCounts, commentsOf, addComment, deleteComment, setTheme,
+    report, keepPost, updateProfile, profileId, openProfile, closeProfile, myCounts, profileCounts, commentsOf, addComment, deleteComment, setTheme, equipCosmetic,
     refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };

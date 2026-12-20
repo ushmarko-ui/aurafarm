@@ -6,7 +6,7 @@ import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { themedStyles, FONT, ThemeContext, themeById } from './theme';
+import { themedStyles, FONT, ThemeContext, themeById, frameById, nameStyleById, bannerById } from './theme';
 import { catById, computeAura, titleFor, auraIntensity, exploitIntensity, timeAgo } from './data';
 import { useStore } from './store';
 import { t, num } from './i18n';
@@ -134,9 +134,54 @@ export function Avatar({ person, name, aura = 0, size = 40, halo = true, breathe
       <Text style={{ color: C.text, fontWeight: '700', fontSize: size * 0.4 }}>{label[0].toUpperCase()}</Text>
     </View>
   );
-  const withBadge = p.ultimate ? <View>{disc}<UltimateBadge size={size} /></View> : disc;
+  const badged = p.ultimate ? <View>{disc}<UltimateBadge size={size} /></View> : disc;
+  const frame = frameById(p.frame);
+  const withBadge = frame ? <FrameRing frame={frame} size={size}>{badged}</FrameRing> : badged;
   if (!halo) return withBadge;
   return <Halo size={size} intensity={auraIntensity(lvl)} breathe={breathe}>{withBadge}</Halo>;
+}
+
+// cadre acheté en boutique : un anneau en dégradé qui tourne autour de la photo.
+// Il déborde un peu de la photo sans changer sa place dans la page (marge négative).
+function FrameRing({ frame, size, children }) {
+  const spin = useLoop(5000, { linear: true });
+  const ring = Math.max(2, Math.round(size * 0.08));
+  const outer = size + ring * 2;
+  return (
+    <View style={{ width: outer, height: outer, margin: -ring, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', width: outer, height: outer, borderRadius: outer / 2, overflow: 'hidden', transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+        <LinearGradient colors={frame.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }} />
+      </Animated.View>
+      {children}
+      {frame.crown && (
+        <View pointerEvents="none" style={{ position: 'absolute', top: -Math.round(size * 0.3), alignSelf: 'center' }}>
+          <Icon name="crown" size={Math.max(12, Math.round(size * 0.4))} color="#FFD54F" />
+        </View>
+      )}
+    </View>
+  );
+}
+
+// pseudo stylé acheté en boutique : couleur et lueur à ajouter au style du nom
+export function nameStyle(person) {
+  const n = nameStyleById(person?.nameStyle);
+  return n ? { color: n.color, textShadowColor: n.glow, textShadowRadius: 10, textShadowOffset: { width: 0, height: 0 } } : null;
+}
+
+// bannière achetée en boutique : le fond en haut de la fiche profil
+const STARS = [[8, 22], [18, 64], [27, 35], [36, 78], [45, 18], [55, 52], [63, 30], [72, 70], [81, 40], [90, 15], [94, 60], [12, 85], [50, 88], [68, 10]];
+export function ProfileBanner({ id, height = 110, style }) {
+  const b = bannerById(id);
+  if (!b) return null;
+  return (
+    <View pointerEvents="none" style={[{ height, overflow: 'hidden' }, style]}>
+      <LinearGradient colors={b.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      {b.stars && STARS.map(([x, y], i) => (
+        <View key={i} style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, width: i % 3 ? 2 : 3, height: i % 3 ? 2 : 3, borderRadius: 2, backgroundColor: '#fff', opacity: i % 2 ? 0.6 : 0.95 }} />
+      ))}
+      <LinearGradient colors={['transparent', 'rgba(0,0,0,0.45)']} style={StyleSheet.absoluteFill} />
+    </View>
+  );
 }
 
 // la couronne des Aura Farmers Ultimes, en bas à droite de la photo
@@ -407,7 +452,7 @@ function PostCardInner({ post, onLike, onDelete, onReport, onKeep, featured = fa
           <Avatar person={author} size={34} />
         </Pressable>
         <Pressable onPress={() => openProfile(post.user)} style={{ flex: 1, marginLeft: 12 }} accessibilityRole="button" accessibilityLabel={t('Voir le profil de {name}', { name: author.name })}>
-          <Text style={s.name} numberOfLines={1}>{author.name} <Text style={s.handle}>{author.handle}</Text></Text>
+          <Text style={[s.name, nameStyle(author)]} numberOfLines={1}>{author.name} <Text style={s.handle}>{author.handle}</Text></Text>
           <Text style={s.meta} numberOfLines={1}>{t(titleFor(authorAura).name)}, {timeAgo(post.date)}</Text>
         </Pressable>
         {zoomPhoto && <PhotoZoom uri={author.photo} onClose={() => setZoomPhoto(false)} />}
