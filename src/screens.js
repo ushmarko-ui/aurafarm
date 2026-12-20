@@ -24,7 +24,10 @@ const FEATURED_FOR = 3 * 24 * 3600 * 1000; // un exploit reste à la une 3 jours
 
 export function FeedScreen({ top, hideBrand = false }) {
   const { st, glow } = useThemed();
-  const { posts, people, friendIds, myAura, like, refresh, refreshing, deletePost, isAdmin, report, keepPost } = useStore();
+  const { posts, people, friendIds, myAura, like, refresh, refreshing, deletePost, isAdmin, report, keepPost, markSeen } = useStore();
+  // une vue = le post reste au moins à moitié à l'écran pendant 1 seconde (les siens ne comptent pas)
+  const onViewable = useRef(({ viewableItems }) => markSeen(viewableItems.filter((v) => v.item && !v.item.post.mine).map((v) => v.item.post.id))).current;
+  const viewConfig = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 1000 }).current;
   const [mode, setMode] = useState('foryou'); // foryou | friends
   const [who, setWho] = useState(null); // filtre : les exploits d'une seule personne
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -90,6 +93,8 @@ export function FeedScreen({ top, hideBrand = false }) {
             onReport={!item.post.mine && !isAdmin ? report : undefined}
             onKeep={isAdmin && item.post.flagged ? keepPost : undefined} />
         )}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={viewConfig}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
         scrollEventThrottle={16}
         extraData={getLang()}
@@ -508,12 +513,15 @@ function EditProfile({ onClose, onPickPhoto, onRemovePhoto, uploading }) {
 }
 
 // ════════════════════════ NOUVEAU POST ════════════════════════
+const MAX_PHOTOS = 3;
 export function PostScreen({ top, onPublish, onPublished, onCancel }) {
   const { C, auraAlpha, glow, st } = useThemed();
   const [title, setTitle] = useState(''); // « Qu'est-ce que t'as fait ? », écrit librement
   const [manualCat, setManualCat] = useState(null); // type choisi à la main si la détection se trompe
   const [picking, setPicking] = useState(false);
-  const [photo, setPhoto] = useState(null);
+  const [photos, setPhotos] = useState([]); // 1 à 3 photos, la première fait la couverture
+  const photo = photos[0] || null;
+  const room = MAX_PHOTOS - photos.length;
   // lieu : { status: 'loading' | 'ok' | 'error', place, coords, source: 'gps' | 'photo' | 'manual' }
   const [loc, setLoc] = useState(null);
   const [choosingPlace, setChoosingPlace] = useState(false);
@@ -527,19 +535,21 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
     if (!perm.granted) return Alert.alert(t('Accès à la caméra refusé'), t('Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.'));
     const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [4, 3] });
     if (!res.canceled && res.assets?.length) {
-      setPhoto(res.assets[0].uri);
-      if (loc?.source !== 'manual') checkLocation();
+      const first = !photos.length;
+      setPhotos((p) => [...p, res.assets[0].uri].slice(0, MAX_PHOTOS));
+      if (first && loc?.source !== 'manual') checkLocation(); // le lieu se vérifie avec la première photo
     }
   };
 
   // photo de la galerie : on garde l'endroit où elle a été prise si elle l'a enregistré,
   // sinon on vérifie la position actuelle comme pour une photo prise sur le moment
   const pickFromGallery = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, exif: true });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, exif: true, allowsMultipleSelection: room > 1, selectionLimit: room, orderedSelection: true });
     if (res.canceled || !res.assets?.length) return;
+    const first = !photos.length;
+    setPhotos((p) => [...p, ...res.assets.map((x) => x.uri)].slice(0, MAX_PHOTOS));
     const a = res.assets[0];
-    setPhoto(a.uri);
-    if (loc?.source === 'manual') return; // lieu déjà choisi à la main : on le garde
+    if (!first || loc?.source === 'manual') return; // le lieu vient de la première photo, sauf s'il est choisi à la main
     const gps = exifGps(a.exif);
     if (!gps) return checkLocation();
     setLoc({ status: 'loading' });
@@ -570,7 +580,7 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
   };
 
   const cat = title.trim() ? manualCat || guessCategory(title) : null; // le barème vient du texte, sauf correction à la main
-  const ready = title.trim().length > 0 && photo && loc?.status === 'ok';
+  const ready = title.trim().length > 0 && photos.length > 0 && loc?.status === 'ok';
   const base = cat ? catById(cat).base : 0;
 
   const publish = async () => {
@@ -578,7 +588,7 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
     setSending(true);
     setErr(null);
     try {
-      await onPublish({ cat, title: title.trim(), photo, place: loc.place, coords: loc.coords, verified: loc.source !== 'manual' && !!loc.coords, caption: caption.trim() });
+      await onPublish({ cat, title: title.trim(), photos, place: loc.place, coords: loc.coords, verified: loc.source !== 'manual' && !!loc.coords, caption: caption.trim() });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       // le bouton redevient vert « Publié » un instant avant de revenir au fil
       setSent(true);
@@ -635,14 +645,29 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
         {photo ? (
           <View>
             <Image source={{ uri: photo }} style={st.photo} />
-            <View style={st.retakeRow}>
-              <Pressable onPress={pickFromGallery} accessibilityRole="button" accessibilityLabel={t('Choisir une autre photo dans la galerie')}>
-                <Glass radius={999} style={st.retakePill}><Icon name="image-multiple-outline" size={16} color={C.text} /><Text style={{ color: C.text, fontWeight: '600', marginLeft: 6 }}>{t('Galerie')}</Text></Glass>
-              </Pressable>
-              <Pressable onPress={takePhoto} accessibilityRole="button" accessibilityLabel={t('Reprendre la photo')}>
-                <Glass radius={999} style={st.retakePill}><Icon name="camera-outline" size={16} color={C.text} /><Text style={{ color: C.text, fontWeight: '600', marginLeft: 6 }}>{t('Reprendre')}</Text></Glass>
-              </Pressable>
+            {/* les miniatures : la première est la couverture, la croix retire une photo */}
+            <View style={st.thumbRow}>
+              {photos.map((u, i) => (
+                <View key={u + i} style={st.thumb}>
+                  <Image source={{ uri: u }} style={StyleSheet.absoluteFill} />
+                  {i === 0 && photos.length > 1 && <View style={st.coverTag}><Text style={st.coverText}>{t('Couverture')}</Text></View>}
+                  <Pressable onPress={() => setPhotos((p) => p.filter((_, j) => j !== i))} hitSlop={8} style={st.thumbX} accessibilityRole="button" accessibilityLabel={t('Retirer cette photo')}>
+                    <Icon name="close" size={14} color="#fff" />
+                  </Pressable>
+                </View>
+              ))}
+              {room > 0 && (
+                <>
+                  <Pressable onPress={pickFromGallery} accessibilityRole="button" accessibilityLabel={t('Ajouter depuis la galerie')}>
+                    <Glass radius={16} interactive style={st.thumbAdd}><Icon name="image-plus" size={22} color={C.text} /></Glass>
+                  </Pressable>
+                  <Pressable onPress={takePhoto} accessibilityRole="button" accessibilityLabel={t('Prendre une autre photo')}>
+                    <Glass radius={16} interactive style={st.thumbAdd}><Icon name="camera-plus-outline" size={22} color={C.text} /></Glass>
+                  </Pressable>
+                </>
+              )}
             </View>
+            <Text style={[st.rowSub, { marginTop: 8 }]}>{t('{n} sur {max} photos. Elles défileront dans ton post.', { n: photos.length, max: MAX_PHOTOS })}</Text>
           </View>
         ) : (
           <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -656,6 +681,7 @@ export function PostScreen({ top, onPublish, onPublished, onCancel }) {
               <Glass radius={28} interactive style={st.photoEmpty}>
                 <View style={[st.camBtn, { backgroundColor: 'rgba(255,255,255,0.16)' }]}><Icon name="image-multiple-outline" size={28} color={C.text} /></View>
                 <Text style={{ color: C.text, fontWeight: '700', marginTop: 12 }}>{t('Galerie')}</Text>
+                <Text style={[st.rowSub, { marginTop: 2 }]}>{t('jusqu’à 3 photos')}</Text>
               </Glass>
             </Pressable>
           </View>
@@ -1047,6 +1073,12 @@ const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
   shopBtnWrap: { position: 'absolute', right: PAD, zIndex: 2 },
   shopBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 9 },
   loreName: { color: C.text, fontSize: 24, fontFamily: FONT.display, marginTop: 40 },
+  thumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  thumb: { width: 72, height: 72, borderRadius: 16, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' },
+  thumbX: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  coverTag: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', paddingVertical: 2 },
+  coverText: { color: '#fff', fontSize: 10, fontWeight: '700', textAlign: 'center' },
+  thumbAdd: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center' },
   bio: { color: C.text, opacity: 0.85, textAlign: 'center', lineHeight: 20, marginTop: 10, maxWidth: 340 },
   editBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 9 },
   modalBack: { flex: 1, backgroundColor: 'rgba(3,5,15,0.72)', alignItems: 'center', justifyContent: 'center', padding: 18 },
@@ -1075,8 +1107,6 @@ const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
   titleInput: { minHeight: 0, fontSize: 18, fontWeight: '700' },
   detected: { flexDirection: 'row', alignItems: 'center', marginTop: 8, marginLeft: 4 },
   photo: { height: 240, borderRadius: 28 },
-  retakeRow: { position: 'absolute', right: 12, bottom: 12, flexDirection: 'row', gap: 8 },
-  retakePill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8 },
   photoEmpty: { height: 180, alignItems: 'center', justifyContent: 'center' },
   camBtn: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: C.text },
   locBox: { padding: 16 },

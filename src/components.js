@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, Animated, StyleSheet, Image, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, Pressable, Animated, StyleSheet, Image, ActivityIndicator, Platform, ScrollView } from 'react-native';
 import { useLoop } from './motion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
@@ -214,10 +214,12 @@ function PostArt({ post }) {
   if (post.photo) {
     return (
       <View style={s.art}>
-        <Image source={{ uri: post.photo }} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={['transparent', 'rgba(0,0,0,0.8)']} style={StyleSheet.absoluteFill} />
-        <CatTag cat={cat} />
-        <ArtLabel cat={cat} title={post.title} place={post.place} verified={post.verified} />
+        <PhotoCarousel photos={post.photos?.length ? post.photos : [post.photo]} />
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <LinearGradient colors={['transparent', 'transparent', 'rgba(0,0,0,0.8)']} style={StyleSheet.absoluteFill} />
+          <CatTag cat={cat} />
+          <ArtLabel cat={cat} title={post.title} place={post.place} verified={post.verified} />
+        </View>
       </View>
     );
   }
@@ -234,6 +236,36 @@ function PostArt({ post }) {
     </View>
   );
 }
+
+// les photos d'un post : on les fait défiler du doigt, une par une, avec des points en dessous
+function PhotoCarousel({ photos }) {
+  const [size, setSize] = useState(null);
+  const [index, setIndex] = useState(0);
+  if (photos.length === 1) return <Image source={{ uri: photos[0] }} style={StyleSheet.absoluteFill} />;
+  return (
+    <View style={StyleSheet.absoluteFill} onLayout={(e) => setSize(e.nativeEvent.layout)}>
+      {!!size && (
+        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+          onScroll={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / size.width))}>
+          {photos.map((u) => <Image key={u} source={{ uri: u }} style={{ width: size.width, height: size.height }} />)}
+        </ScrollView>
+      )}
+      <View pointerEvents="none" style={carousel.count}>
+        <Text style={carousel.countText}>{index + 1}/{photos.length}</Text>
+      </View>
+      <View pointerEvents="none" style={carousel.dots}>
+        {photos.map((u, i) => <View key={u} style={[carousel.dot, i === index && carousel.dotOn]} />)}
+      </View>
+    </View>
+  );
+}
+const carousel = StyleSheet.create({
+  count: { position: 'absolute', top: 12, right: 12, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  countText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  dots: { position: 'absolute', bottom: 74, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.45)' },
+  dotOn: { backgroundColor: '#fff', width: 16 },
+});
 
 function ArtLabel({ cat, title, place, verified }) {
   const { C } = useThemed();

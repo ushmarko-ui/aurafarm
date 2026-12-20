@@ -4,7 +4,7 @@
 
 const en = {
   // photos de la galerie
-  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Allow the camera in settings, or pick a photo from your gallery.", "La preuve en photo": "The proof, in a photo", "Choisir une autre photo dans la galerie": "Pick another photo from the gallery", "Galerie": "Gallery", "Lieu enregistré dans la photo": "Location saved in the photo", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "A skydive, a gym record, a first fight won… Take the photo or pick it from your gallery, with the place where you did it.",
+  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Allow the camera in settings, or pick a photo from your gallery.", "La preuve en photo": "The proof, in a photo", "Galerie": "Gallery", "Lieu enregistré dans la photo": "Location saved in the photo", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "A skydive, a gym record, a first fight won… Take the photo or pick it from your gallery, with the place where you did it.",
   // animations
   "Maintiens pour supprimer": "Hold to delete", "Suppression…": "Deleting…", "Publié": "Posted",
   // tuto de la première ouverture
@@ -19,6 +19,8 @@ const en = {
   // modifier le profil
   "Modifier le profil": "Edit profile", "Ton nom ne peut pas être vide.": "Your name can't be empty.", "Ton nom : 30 caractères maximum.": "Your name: 30 characters max.", "Ta bio : 160 caractères maximum.": "Your bio: 160 characters max.", "La bio n’est pas encore activée sur le serveur.": "Bio isn't enabled on the server yet.", "Changer la photo": "Change photo", "Ajouter une photo": "Add a photo", "Supprimer la photo": "Delete photo", "Nom": "Name", "Ton nom": "Your name", "3 à 20 : a-z, 0-9, . _": "3 to 20: a-z, 0-9, . _", "Bio": "Bio", "Quelques mots sur toi, tes sports, tes objectifs…": "A few words about you, your sports, your goals…", "Supprimer la bio": "Delete bio", "Enregistrement…": "Saving…", "Enregistrer": "Save",
   "Rafraîchir le fil": "Refresh the feed",
+  // plusieurs photos
+  "Couverture": "Cover", "Retirer cette photo": "Remove this photo", "Ajouter depuis la galerie": "Add from gallery", "Prendre une autre photo": "Take another photo", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} of {max} photos. They will scroll in your post.", "jusqu’à 3 photos": "up to 3 photos",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "Purchases aren't available in the app yet.", "Le paiement n’a pas pu démarrer. Réessaie.": "The payment couldn't start. Try again.", "Connecte-toi pour acheter.": "Sign in to buy.", "Objet inconnu.": "Unknown item.", "Tu possèdes déjà cet objet.": "You already own this item.", "Paiement pas encore configuré.": "Payments aren't set up yet.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Secure payment by Stripe. Your purchases follow you on all your devices.", "Ouverture du paiement…": "Opening payment…", "Acheter · {price}": "Buy · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "Thanks for your purchase! It unlocks in a few seconds, then you can equip it.", "Paiement annulé. Tu n’as pas été débité.": "Payment cancelled. You weren't charged.",
   'Continuer avec Google': 'Continue with Google', 'Créer un compte avec Google': 'Sign up with Google', 'ou avec ton email': 'or with your email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'Google sign-in didn\'t go through. Try again.',
@@ -55,8 +57,7 @@ const en = {
   'Localisation refusée': 'Location denied', 'Position introuvable': 'Location not found',
   "Qu'est-ce que t'as fait ?": 'What did you do?', 'Ex : wheeling sur 200 m, combat gagné par KO, track day sur circuit…': 'E.g. 200 m wheelie, fight won by KO, track day on a circuit…',
   'Exploit perso, {n} pts de base': 'Personal feat, {n} base pts', 'Choisi : {cat}, {n} pts de base': 'Chosen: {cat}, {n} base pts', 'Reconnu : {cat}, {n} pts de base': 'Recognised: {cat}, {n} base pts',
-  'Pas ça ? Changer': 'Not right? Change', 'Reprendre la photo': 'Retake the photo', 'Prendre la photo': 'Take the photo',
-  'Reprendre': 'Retake', 'Ta description': 'Your description',
+  'Pas ça ? Changer': 'Not right? Change', 'Prendre la photo': 'Take the photo', 'Ta description': 'Your description',
   "Écris ce que tu veux : ce que t'as fait, comment, ce que t'as ressenti…": 'Write whatever you want: what you did, how, how it felt…',
   'Position vérifiée': 'Verified location', 'Se vérifie automatiquement après la photo.': 'Checked automatically after the photo.', 'Localisation en cours…': 'Locating…',
   '{msg}. Touche pour réessayer.': '{msg}. Tap to try again.', 'Aura de base garantie': 'Guaranteed base aura', 'Décris ton exploit pour voir son aura': 'Describe your feat to see its aura',
@@ -125,7 +126,7 @@ const en = {
 
 const es = {
   // photos de la galerie
-  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Permite la cámara en los ajustes o elige una foto de tu galería.", "La preuve en photo": "La prueba en foto", "Choisir une autre photo dans la galerie": "Elegir otra foto de la galería", "Galerie": "Galería", "Lieu enregistré dans la photo": "Ubicación guardada en la foto", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "Un salto en paracaídas, un récord en el gimnasio, un primer combate ganado… Haz la foto o elígela de tu galería, con el lugar donde lo hiciste.",
+  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Permite la cámara en los ajustes o elige una foto de tu galería.", "La preuve en photo": "La prueba en foto", "Galerie": "Galería", "Lieu enregistré dans la photo": "Ubicación guardada en la foto", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "Un salto en paracaídas, un récord en el gimnasio, un primer combate ganado… Haz la foto o elígela de tu galería, con el lugar donde lo hiciste.",
   // animations
   "Maintiens pour supprimer": "Mantén para eliminar", "Suppression…": "Eliminando…", "Publié": "Publicado",
   // tuto de la première ouverture
@@ -140,6 +141,8 @@ const es = {
   // modifier le profil
   "Modifier le profil": "Editar perfil", "Ton nom ne peut pas être vide.": "Tu nombre no puede estar vacío.", "Ton nom : 30 caractères maximum.": "Tu nombre: 30 caracteres como máximo.", "Ta bio : 160 caractères maximum.": "Tu bio: 160 caracteres como máximo.", "La bio n’est pas encore activée sur le serveur.": "La bio aún no está activada en el servidor.", "Changer la photo": "Cambiar la foto", "Ajouter une photo": "Añadir una foto", "Supprimer la photo": "Eliminar la foto", "Nom": "Nombre", "Ton nom": "Tu nombre", "3 à 20 : a-z, 0-9, . _": "3 a 20: a-z, 0-9, . _", "Bio": "Bio", "Quelques mots sur toi, tes sports, tes objectifs…": "Unas palabras sobre ti, tus deportes, tus metas…", "Supprimer la bio": "Eliminar la bio", "Enregistrement…": "Guardando…", "Enregistrer": "Guardar",
   "Rafraîchir le fil": "Actualizar el inicio",
+  // plusieurs photos
+  "Couverture": "Portada", "Retirer cette photo": "Quitar esta foto", "Ajouter depuis la galerie": "Añadir desde la galería", "Prendre une autre photo": "Hacer otra foto", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} de {max} fotos. Se deslizarán en tu publicación.", "jusqu’à 3 photos": "hasta 3 fotos",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "Las compras aún no están disponibles en la app.", "Le paiement n’a pas pu démarrer. Réessaie.": "No se pudo iniciar el pago. Inténtalo de nuevo.", "Connecte-toi pour acheter.": "Inicia sesión para comprar.", "Objet inconnu.": "Objeto desconocido.", "Tu possèdes déjà cet objet.": "Ya tienes este objeto.", "Paiement pas encore configuré.": "Los pagos aún no están configurados.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Pago seguro con Stripe. Tus compras te siguen en todos tus dispositivos.", "Ouverture du paiement…": "Abriendo el pago…", "Acheter · {price}": "Comprar · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "¡Gracias por tu compra! Se desbloquea en unos segundos y luego podrás equiparla.", "Paiement annulé. Tu n’as pas été débité.": "Pago cancelado. No se te ha cobrado.",
   'Continuer avec Google': 'Continuar con Google', 'Créer un compte avec Google': 'Crear cuenta con Google', 'ou avec ton email': 'o con tu email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'El inicio de sesión con Google no se completó. Inténtalo de nuevo.',
@@ -168,8 +171,7 @@ const es = {
   'Paliers': 'Niveles', 'Langue': 'Idioma', 'Se déconnecter': 'Cerrar sesión', 'Localisation refusée': 'Ubicación denegada', 'Position introuvable': 'Ubicación no encontrada',
   "Qu'est-ce que t'as fait ?": '¿Qué has hecho?', 'Ex : wheeling sur 200 m, combat gagné par KO, track day sur circuit…': 'Ej.: caballito de 200 m, combate ganado por KO, track day en circuito…',
   'Exploit perso, {n} pts de base': 'Hazaña personal, {n} pts base', 'Choisi : {cat}, {n} pts de base': 'Elegido: {cat}, {n} pts base', 'Reconnu : {cat}, {n} pts de base': 'Reconocido: {cat}, {n} pts base',
-  'Pas ça ? Changer': '¿No es eso? Cambiar', 'Reprendre la photo': 'Repetir la foto', 'Prendre la photo': 'Hacer la foto',
-  'Reprendre': 'Repetir', 'Ta description': 'Tu descripción',
+  'Pas ça ? Changer': '¿No es eso? Cambiar', 'Prendre la photo': 'Hacer la foto', 'Ta description': 'Tu descripción',
   "Écris ce que tu veux : ce que t'as fait, comment, ce que t'as ressenti…": 'Escribe lo que quieras: qué hiciste, cómo, qué sentiste…',
   'Position vérifiée': 'Ubicación verificada', 'Se vérifie automatiquement après la photo.': 'Se verifica automáticamente después de la foto.', 'Localisation en cours…': 'Localizando…',
   '{msg}. Touche pour réessayer.': '{msg}. Toca para reintentar.', 'Aura de base garantie': 'Aura base garantizada', 'Décris ton exploit pour voir son aura': 'Describe tu hazaña para ver su aura',
@@ -232,7 +234,7 @@ const es = {
 
 const de = {
   // photos de la galerie
-  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Erlaube die Kamera in den Einstellungen oder wähle ein Foto aus deiner Galerie.", "La preuve en photo": "Der Beweis als Foto", "Choisir une autre photo dans la galerie": "Ein anderes Foto aus der Galerie wählen", "Galerie": "Galerie", "Lieu enregistré dans la photo": "Im Foto gespeicherter Ort", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "Ein Fallschirmsprung, ein Rekord im Gym, ein erster gewonnener Kampf… Mach das Foto oder wähl es aus deiner Galerie, mit dem Ort, an dem du es geschafft hast.",
+  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Erlaube die Kamera in den Einstellungen oder wähle ein Foto aus deiner Galerie.", "La preuve en photo": "Der Beweis als Foto", "Galerie": "Galerie", "Lieu enregistré dans la photo": "Im Foto gespeicherter Ort", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "Ein Fallschirmsprung, ein Rekord im Gym, ein erster gewonnener Kampf… Mach das Foto oder wähl es aus deiner Galerie, mit dem Ort, an dem du es geschafft hast.",
   // animations
   "Maintiens pour supprimer": "Zum Löschen halten", "Suppression…": "Wird gelöscht…", "Publié": "Gepostet",
   // tuto de la première ouverture
@@ -247,6 +249,8 @@ const de = {
   // modifier le profil
   "Modifier le profil": "Profil bearbeiten", "Ton nom ne peut pas être vide.": "Dein Name darf nicht leer sein.", "Ton nom : 30 caractères maximum.": "Dein Name: höchstens 30 Zeichen.", "Ta bio : 160 caractères maximum.": "Deine Bio: höchstens 160 Zeichen.", "La bio n’est pas encore activée sur le serveur.": "Die Bio ist auf dem Server noch nicht aktiviert.", "Changer la photo": "Foto ändern", "Ajouter une photo": "Foto hinzufügen", "Supprimer la photo": "Foto löschen", "Nom": "Name", "Ton nom": "Dein Name", "3 à 20 : a-z, 0-9, . _": "3 bis 20: a-z, 0-9, . _", "Bio": "Bio", "Quelques mots sur toi, tes sports, tes objectifs…": "Ein paar Worte über dich, deine Sportarten, deine Ziele…", "Supprimer la bio": "Bio löschen", "Enregistrement…": "Wird gespeichert…", "Enregistrer": "Speichern",
   "Rafraîchir le fil": "Feed aktualisieren",
+  // plusieurs photos
+  "Couverture": "Titelbild", "Retirer cette photo": "Dieses Foto entfernen", "Ajouter depuis la galerie": "Aus der Galerie hinzufügen", "Prendre une autre photo": "Noch ein Foto aufnehmen", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} von {max} Fotos. Sie lassen sich in deinem Beitrag durchwischen.", "jusqu’à 3 photos": "bis zu 3 Fotos",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "Käufe sind in der App noch nicht verfügbar.", "Le paiement n’a pas pu démarrer. Réessaie.": "Die Zahlung konnte nicht starten. Versuch es erneut.", "Connecte-toi pour acheter.": "Melde dich an, um zu kaufen.", "Objet inconnu.": "Unbekannter Artikel.", "Tu possèdes déjà cet objet.": "Du besitzt diesen Artikel bereits.", "Paiement pas encore configuré.": "Zahlungen sind noch nicht eingerichtet.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Sichere Zahlung über Stripe. Deine Käufe begleiten dich auf all deinen Geräten.", "Ouverture du paiement…": "Zahlung wird geöffnet…", "Acheter · {price}": "Kaufen · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "Danke für deinen Kauf! Er wird in wenigen Sekunden freigeschaltet, dann kannst du ihn ausrüsten.", "Paiement annulé. Tu n’as pas été débité.": "Zahlung abgebrochen. Dir wurde nichts berechnet.",
   'Continuer avec Google': 'Weiter mit Google', 'Créer un compte avec Google': 'Mit Google registrieren', 'ou avec ton email': 'oder mit deiner E-Mail', 'La connexion avec Google n’a pas abouti. Réessaie.': 'Die Anmeldung mit Google hat nicht geklappt. Versuch es erneut.',
@@ -275,8 +279,7 @@ const de = {
   'Paliers': 'Stufen', 'Langue': 'Sprache', 'Se déconnecter': 'Abmelden', 'Localisation refusée': 'Standort verweigert', 'Position introuvable': 'Standort nicht gefunden',
   "Qu'est-ce que t'as fait ?": 'Was hast du gemacht?', 'Ex : wheeling sur 200 m, combat gagné par KO, track day sur circuit…': 'Z. B. 200 m Wheelie, Kampf per K.o. gewonnen, Trackday auf der Rennstrecke…',
   'Exploit perso, {n} pts de base': 'Persönliche Tat, {n} Basispunkte', 'Choisi : {cat}, {n} pts de base': 'Gewählt: {cat}, {n} Basispunkte', 'Reconnu : {cat}, {n} pts de base': 'Erkannt: {cat}, {n} Basispunkte',
-  'Pas ça ? Changer': 'Falsch? Ändern', 'Reprendre la photo': 'Foto neu aufnehmen', 'Prendre la photo': 'Foto aufnehmen',
-  'Reprendre': 'Neu aufnehmen', 'Ta description': 'Deine Beschreibung',
+  'Pas ça ? Changer': 'Falsch? Ändern', 'Prendre la photo': 'Foto aufnehmen', 'Ta description': 'Deine Beschreibung',
   "Écris ce que tu veux : ce que t'as fait, comment, ce que t'as ressenti…": 'Schreib, was du willst: was du gemacht hast, wie, wie es sich angefühlt hat…',
   'Position vérifiée': 'Bestätigter Standort', 'Se vérifie automatiquement après la photo.': 'Wird nach dem Foto automatisch geprüft.', 'Localisation en cours…': 'Standort wird ermittelt…',
   '{msg}. Touche pour réessayer.': '{msg}. Tippen, um es erneut zu versuchen.', 'Aura de base garantie': 'Garantierte Basis-Aura', 'Décris ton exploit pour voir son aura': 'Beschreib deine Tat, um ihre Aura zu sehen',
@@ -339,7 +342,7 @@ const de = {
 
 const it = {
   // photos de la galerie
-  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Consenti la fotocamera nelle impostazioni o scegli una foto dalla galleria.", "La preuve en photo": "La prova in foto", "Choisir une autre photo dans la galerie": "Scegli un’altra foto dalla galleria", "Galerie": "Galleria", "Lieu enregistré dans la photo": "Luogo salvato nella foto", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "Un lancio col paracadute, un record in palestra, un primo incontro vinto… Scatta la foto o sceglila dalla galleria, con il luogo dove l’hai fatto.",
+  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Consenti la fotocamera nelle impostazioni o scegli una foto dalla galleria.", "La preuve en photo": "La prova in foto", "Galerie": "Galleria", "Lieu enregistré dans la photo": "Luogo salvato nella foto", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "Un lancio col paracadute, un record in palestra, un primo incontro vinto… Scatta la foto o sceglila dalla galleria, con il luogo dove l’hai fatto.",
   // animations
   "Maintiens pour supprimer": "Tieni premuto per eliminare", "Suppression…": "Eliminazione…", "Publié": "Pubblicato",
   // tuto de la première ouverture
@@ -354,6 +357,8 @@ const it = {
   // modifier le profil
   "Modifier le profil": "Modifica profilo", "Ton nom ne peut pas être vide.": "Il tuo nome non può essere vuoto.", "Ton nom : 30 caractères maximum.": "Il tuo nome: massimo 30 caratteri.", "Ta bio : 160 caractères maximum.": "La tua bio: massimo 160 caratteri.", "La bio n’est pas encore activée sur le serveur.": "La bio non è ancora attiva sul server.", "Changer la photo": "Cambia foto", "Ajouter une photo": "Aggiungi una foto", "Supprimer la photo": "Elimina foto", "Nom": "Nome", "Ton nom": "Il tuo nome", "3 à 20 : a-z, 0-9, . _": "Da 3 a 20: a-z, 0-9, . _", "Bio": "Bio", "Quelques mots sur toi, tes sports, tes objectifs…": "Qualche parola su di te, i tuoi sport, i tuoi obiettivi…", "Supprimer la bio": "Elimina bio", "Enregistrement…": "Salvataggio…", "Enregistrer": "Salva",
   "Rafraîchir le fil": "Aggiorna il feed",
+  // plusieurs photos
+  "Couverture": "Copertina", "Retirer cette photo": "Rimuovi questa foto", "Ajouter depuis la galerie": "Aggiungi dalla galleria", "Prendre une autre photo": "Scatta un’altra foto", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} di {max} foto. Scorreranno nel tuo post.", "jusqu’à 3 photos": "fino a 3 foto",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "Gli acquisti non sono ancora disponibili nell’app.", "Le paiement n’a pas pu démarrer. Réessaie.": "Il pagamento non è partito. Riprova.", "Connecte-toi pour acheter.": "Accedi per acquistare.", "Objet inconnu.": "Oggetto sconosciuto.", "Tu possèdes déjà cet objet.": "Possiedi già questo oggetto.", "Paiement pas encore configuré.": "I pagamenti non sono ancora configurati.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Pagamento sicuro con Stripe. I tuoi acquisti ti seguono su tutti i tuoi dispositivi.", "Ouverture du paiement…": "Apertura del pagamento…", "Acheter · {price}": "Acquista · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "Grazie per l’acquisto! Si sblocca in pochi secondi, poi potrai equipaggiarlo.", "Paiement annulé. Tu n’as pas été débité.": "Pagamento annullato. Non ti è stato addebitato nulla.",
   'Continuer avec Google': 'Continua con Google', 'Créer un compte avec Google': 'Registrati con Google', 'ou avec ton email': 'o con la tua email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'L\'accesso con Google non è andato a buon fine. Riprova.',
@@ -382,8 +387,7 @@ const it = {
   'Paliers': 'Livelli', 'Langue': 'Lingua', 'Se déconnecter': 'Esci', 'Localisation refusée': 'Posizione negata', 'Position introuvable': 'Posizione non trovata',
   "Qu'est-ce que t'as fait ?": 'Cosa hai fatto?', 'Ex : wheeling sur 200 m, combat gagné par KO, track day sur circuit…': 'Es.: impennata di 200 m, incontro vinto per KO, track day in circuito…',
   'Exploit perso, {n} pts de base': 'Impresa personale, {n} pt base', 'Choisi : {cat}, {n} pts de base': 'Scelto: {cat}, {n} pt base', 'Reconnu : {cat}, {n} pts de base': 'Riconosciuto: {cat}, {n} pt base',
-  'Pas ça ? Changer': 'Non è così? Cambia', 'Reprendre la photo': 'Rifai la foto', 'Prendre la photo': 'Scatta la foto',
-  'Reprendre': 'Rifai', 'Ta description': 'La tua descrizione',
+  'Pas ça ? Changer': 'Non è così? Cambia', 'Prendre la photo': 'Scatta la foto', 'Ta description': 'La tua descrizione',
   "Écris ce que tu veux : ce que t'as fait, comment, ce que t'as ressenti…": 'Scrivi quello che vuoi: cosa hai fatto, come, cosa hai provato…',
   'Position vérifiée': 'Posizione verificata', 'Se vérifie automatiquement après la photo.': 'Si verifica automaticamente dopo la foto.', 'Localisation en cours…': 'Localizzazione…',
   '{msg}. Touche pour réessayer.': '{msg}. Tocca per riprovare.', 'Aura de base garantie': 'Aura base garantita', 'Décris ton exploit pour voir son aura': 'Descrivi la tua impresa per vederne l’aura',
@@ -446,7 +450,7 @@ const it = {
 
 const pt = {
   // photos de la galerie
-  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Permite a câmara nas definições ou escolhe uma foto da tua galeria.", "La preuve en photo": "A prova em foto", "Choisir une autre photo dans la galerie": "Escolher outra foto da galeria", "Galerie": "Galeria", "Lieu enregistré dans la photo": "Local guardado na foto", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "Um salto de paraquedas, um recorde no ginásio, um primeiro combate ganho… Tira a foto ou escolhe-a na galeria, com o sítio onde o fizeste.",
+  "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Permite a câmara nas definições ou escolhe uma foto da tua galeria.", "La preuve en photo": "A prova em foto", "Galerie": "Galeria", "Lieu enregistré dans la photo": "Local guardado na foto", "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "Um salto de paraquedas, um recorde no ginásio, um primeiro combate ganho… Tira a foto ou escolhe-a na galeria, com o sítio onde o fizeste.",
   // animations
   "Maintiens pour supprimer": "Mantém para apagar", "Suppression…": "A apagar…", "Publié": "Publicado",
   // tuto de la première ouverture
@@ -461,6 +465,8 @@ const pt = {
   // modifier le profil
   "Modifier le profil": "Editar perfil", "Ton nom ne peut pas être vide.": "O teu nome não pode estar vazio.", "Ton nom : 30 caractères maximum.": "O teu nome: máximo 30 caracteres.", "Ta bio : 160 caractères maximum.": "A tua bio: máximo 160 caracteres.", "La bio n’est pas encore activée sur le serveur.": "A bio ainda não está ativada no servidor.", "Changer la photo": "Mudar a foto", "Ajouter une photo": "Adicionar uma foto", "Supprimer la photo": "Apagar a foto", "Nom": "Nome", "Ton nom": "O teu nome", "3 à 20 : a-z, 0-9, . _": "3 a 20: a-z, 0-9, . _", "Bio": "Bio", "Quelques mots sur toi, tes sports, tes objectifs…": "Algumas palavras sobre ti, os teus desportos, os teus objetivos…", "Supprimer la bio": "Apagar a bio", "Enregistrement…": "A guardar…", "Enregistrer": "Guardar",
   "Rafraîchir le fil": "Atualizar o feed",
+  // plusieurs photos
+  "Couverture": "Capa", "Retirer cette photo": "Remover esta foto", "Ajouter depuis la galerie": "Adicionar da galeria", "Prendre une autre photo": "Tirar outra foto", "{n} sur {max} photos. Elles défileront dans ton post.": "{n} de {max} fotos. Vão deslizar na tua publicação.", "jusqu’à 3 photos": "até 3 fotos",
   // boutique Stripe
   "Les achats ne sont pas encore disponibles dans l’appli.": "As compras ainda não estão disponíveis na app.", "Le paiement n’a pas pu démarrer. Réessaie.": "Não foi possível iniciar o pagamento. Tenta de novo.", "Connecte-toi pour acheter.": "Inicia sessão para comprar.", "Objet inconnu.": "Objeto desconhecido.", "Tu possèdes déjà cet objet.": "Já tens este objeto.", "Paiement pas encore configuré.": "Os pagamentos ainda não estão configurados.", "Paiement sécurisé par Stripe. Tes achats te suivent sur tous tes appareils.": "Pagamento seguro com Stripe. As tuas compras acompanham-te em todos os teus dispositivos.", "Ouverture du paiement…": "A abrir o pagamento…", "Acheter · {price}": "Comprar · {price}", "Merci pour ton achat ! Il se débloque dans quelques secondes, tu peux ensuite l’équiper.": "Obrigado pela compra! Desbloqueia-se em poucos segundos e depois podes equipá-la.", "Paiement annulé. Tu n’as pas été débité.": "Pagamento cancelado. Não foste cobrado.",
   'Continuer avec Google': 'Continuar com Google', 'Créer un compte avec Google': 'Criar conta com Google', 'ou avec ton email': 'ou com o teu email', 'La connexion avec Google n’a pas abouti. Réessaie.': 'O início de sessão com Google não foi concluído. Tenta de novo.',
@@ -489,8 +495,7 @@ const pt = {
   'Paliers': 'Níveis', 'Langue': 'Idioma', 'Se déconnecter': 'Terminar sessão', 'Localisation refusée': 'Localização recusada', 'Position introuvable': 'Localização não encontrada',
   "Qu'est-ce que t'as fait ?": 'O que fizeste?', 'Ex : wheeling sur 200 m, combat gagné par KO, track day sur circuit…': 'Ex.: cavalinho de 200 m, combate ganho por KO, track day no circuito…',
   'Exploit perso, {n} pts de base': 'Façanha pessoal, {n} pts base', 'Choisi : {cat}, {n} pts de base': 'Escolhido: {cat}, {n} pts base', 'Reconnu : {cat}, {n} pts de base': 'Reconhecido: {cat}, {n} pts base',
-  'Pas ça ? Changer': 'Não é isso? Mudar', 'Reprendre la photo': 'Repetir a foto', 'Prendre la photo': 'Tirar a foto',
-  'Reprendre': 'Repetir', 'Ta description': 'A tua descrição',
+  'Pas ça ? Changer': 'Não é isso? Mudar', 'Prendre la photo': 'Tirar a foto', 'Ta description': 'A tua descrição',
   "Écris ce que tu veux : ce que t'as fait, comment, ce que t'as ressenti…": 'Escreve o que quiseres: o que fizeste, como, o que sentiste…',
   'Position vérifiée': 'Localização verificada', 'Se vérifie automatiquement après la photo.': 'É verificada automaticamente depois da foto.', 'Localisation en cours…': 'A localizar…',
   '{msg}. Touche pour réessayer.': '{msg}. Toca para tentar de novo.', 'Aura de base garantie': 'Aura base garantida', 'Décris ton exploit pour voir son aura': 'Descreve a tua façanha para ver a aura',
@@ -553,9 +558,14 @@ const pt = {
 
 // serbe (alphabet latin, le plus utilisé sur téléphone)
 const sr = {
+  "Couverture": "Naslovna",
+  "Retirer cette photo": "Ukloni ovu fotku",
+  "Ajouter depuis la galerie": "Dodaj iz galerije",
+  "Prendre une autre photo": "Slikaj još jednu",
+  "{n} sur {max} photos. Elles défileront dans ton post.": "{n} od {max} fotke. Listaćeš ih u objavi.",
+  "jusqu’à 3 photos": "do 3 fotke",
   "Autorise la caméra dans les réglages, ou choisis une photo dans ta galerie.": "Dozvoli kameru u podešavanjima ili izaberi fotku iz galerije.",
   "La preuve en photo": "Dokaz na fotki",
-  "Choisir une autre photo dans la galerie": "Izaberi drugu fotku iz galerije",
   "Galerie": "Galerija",
   "Lieu enregistré dans la photo": "Lokacija sačuvana u fotki",
   "Un saut en parachute, un record en salle, un premier combat gagné… Prends la photo ou choisis-la dans ta galerie, avec l’endroit où tu l’as fait.": "Skok padobranom, rekord u teretani, prva dobijena borba… Slikaj ili izaberi fotku iz galerije, sa mestom gde si to uradio.",
@@ -716,9 +726,7 @@ const sr = {
   "Choisi : {cat}, {n} pts de base": "Izabrano: {cat}, {n} osnovnih poena",
   "Reconnu : {cat}, {n} pts de base": "Prepoznato: {cat}, {n} osnovnih poena",
   "Pas ça ? Changer": "Nije to? Promeni",
-  "Reprendre la photo": "Slikaj ponovo",
   "Prendre la photo": "Slikaj",
-  "Reprendre": "Ponovo",
   "Ta description": "Tvoj opis",
   "Écris ce que tu veux : ce que t'as fait, comment, ce que t'as ressenti…": "Piši šta god hoćeš: šta si uradio, kako, kako si se osećao…",
   "Position vérifiée": "Potvrđena lokacija",

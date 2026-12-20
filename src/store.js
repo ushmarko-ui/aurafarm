@@ -49,6 +49,13 @@ function suggest(world, friendIds, incoming, outgoing) {
     .slice(0, 8);
 }
 
+// supprime des photos du stockage à partir de leurs liens publics
+function removePhotos(urls) {
+  const marker = '/object/public/photos/';
+  const paths = urls.filter((u) => u && u.includes(marker)).map((u) => decodeURIComponent(u.slice(u.indexOf(marker) + marker.length)));
+  return paths.length ? supabase.storage.from('photos').remove(paths) : Promise.resolve();
+}
+
 const DUPLICATE_MSG = 'Cette photo a déjà été postée sur AuraFarm. Poste ta propre photo de ton exploit.';
 
 export const USERNAME_RE = /^[a-z0-9._]{3,20}$/;
@@ -132,7 +139,9 @@ function useOnlineStore() {
     const visible = () => Platform.OS !== 'web' || document.visibilityState === 'visible';
     const timer = setInterval(() => { if (visible()) tick(); }, 45000);
     const channel = supabase.channel('fil')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, tick)
+      // posts : seulement les nouveaux et les supprimés (le compteur de vues change sans arrêt)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, tick)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'posts' }, tick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'likes' }, tick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, tick)
       .subscribe();
@@ -171,9 +180,10 @@ function useOnlineStore() {
         coords: p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null,
         verified: p.lat != null && p.loc_verified !== false,
         flagged: !!p.flagged, reportedByMe: myReports.has(p.id), reports: reportCount[p.id] || 0,
-        photo: p.photo_url, mine: p.user_id === uid, date: new Date(p.created_at).getTime(),
+        photo: p.photo_url, photos: p.photos?.length ? p.photos : (p.photo_url ? [p.photo_url] : []),
+        mine: p.user_id === uid, date: new Date(p.created_at).getTime(),
         likes, weightedLikes: likers.reduce((s, u) => s + likeWeight(baseAura[u] || 0), 0),
-        views: Math.max(10, likes), // pas de compteur de vues : 10 likes de poids plein = bonus maximal
+        views: p.views || 0, // membres (autres que l'auteur) qui ont eu le post à l'écran
         liked: likers.includes(uid),
       };
     });
@@ -281,28 +291,35 @@ function useOnlineStore() {
   const signOut = () => supabase.auth.signOut();
 
   // verified : position GPS ou lieu enregistré dans la photo (false si choisi à la main)
-  const publish = async ({ cat, title, photo, place, coords, verified, caption }) => {
-    // photo déjà postée sur AuraFarm ? (vérifié avant l'envoi, puis de nouveau par la base)
-    const phash = await photoHash(photo);
-    if (phash) {
-      const { data: seen } = await supabase.rpc('photo_seen', { h: phash });
+  // photos : 1 à 3 photos (uri locales), dans l'ordre du carrousel
+  const publish = async ({ cat, title, photos, place, coords, verified, caption }) => {
+    // une des photos déjà postée sur AuraFarm ? (vérifié avant l'envoi, puis de nouveau par la base)
+    const hashes = await Promise.all(photos.map((uri) => photoHash(uri)));
+    for (const h of hashes.filter(Boolean)) {
+      const { data: seen } = await supabase.rpc('photo_seen', { h });
       if (seen) throw new Error(t(DUPLICATE_MSG));
     }
-    const photo_url = await uploadPhoto(uid, photo, 'exploit');
-    const row = { cat, title, caption, place, lat: coords?.lat ?? null, lng: coords?.lng ?? null, photo_url, loc_verified: !!verified, phash };
+    const urls = [];
+    try {
+      for (const uri of photos) urls.push(await uploadPhoto(uid, uri, 'exploit'));
+    } catch (err) {
+      removePhotos(urls); // envoi interrompu : pas de photos orphelines
+      throw err;
+    }
+    const row = {
+      cat, title, caption, place, lat: coords?.lat ?? null, lng: coords?.lng ?? null,
+      photo_url: urls[0], photos: urls, loc_verified: !!verified, phash: hashes[0], phashes: hashes.filter(Boolean),
+    };
     let { error: e } = await supabase.from('posts').insert(row);
-    if (e && /loc_verified|phash/.test(e.message)) {
-      // base pas encore mise à jour (colonnes absentes) : on publie quand même, sans ces infos
-      delete row.loc_verified;
-      delete row.phash;
+    if (e && /loc_verified|phash|photos/.test(e.message)) {
+      // base pas encore mise à jour (colonnes absentes) : on publie quand même, avec la première photo
+      for (const k of ['loc_verified', 'phash', 'phashes', 'photos']) delete row[k];
       ({ error: e } = await supabase.from('posts').insert(row));
     }
-    if (e && /PHOTO_DEJA_POSTEE/.test(e.message)) {
-      const marker = '/object/public/photos/';
-      await supabase.storage.from('photos').remove([decodeURIComponent(photo_url.slice(photo_url.indexOf(marker) + marker.length))]);
-      throw new Error(t(DUPLICATE_MSG));
+    if (e) {
+      removePhotos(urls);
+      throw new Error(/PHOTO_DEJA_POSTEE/.test(e.message) ? t(DUPLICATE_MSG) : frError(e));
     }
-    if (e) throw new Error(frError(e));
     await load();
   };
 
@@ -311,13 +328,25 @@ function useOnlineStore() {
   const deletePost = async (postId) => {
     const post = data.posts.find((p) => p.id === postId);
     if (!post) return;
-    const marker = '/object/public/photos/';
-    const i = post.photo_url ? post.photo_url.indexOf(marker) : -1;
-    if (i >= 0) await supabase.storage.from('photos').remove([decodeURIComponent(post.photo_url.slice(i + marker.length))]);
+    await removePhotos(post.photos?.length ? post.photos : [post.photo_url]);
     const { error: e } = await supabase.from('posts').delete().eq('id', postId);
     if (e) throw new Error(frError(e));
     setData((d) => ({ ...d, posts: d.posts.filter((p) => p.id !== postId), likes: d.likes.filter((l) => l.post_id !== postId) }));
   };
+
+  // vues : les posts restés à l'écran, envoyés par paquets (chacun ne compte qu'une fois par post)
+  const seenRef = useRef({ sent: new Set(), queue: new Set(), timer: null });
+  const markSeen = useCallback((ids) => {
+    const q = seenRef.current;
+    for (const id of ids) if (!q.sent.has(id)) { q.sent.add(id); q.queue.add(id); }
+    if (!q.queue.size || q.timer) return;
+    q.timer = setTimeout(() => {
+      const batch = [...q.queue];
+      q.queue.clear();
+      q.timer = null;
+      supabase.rpc('mark_seen', { ids: batch }).then(() => {}, () => {});
+    }, 2000);
+  }, []);
 
   // « C'est fake » : un signalement par personne et par post
   const report = async (postId) => {
@@ -459,7 +488,7 @@ function useOnlineStore() {
 
   return {
     status, error, refreshing, ...derived, purchaseReturn, clearPurchaseReturn, buy, myAura: derived.me.aura, isAdmin: !!derived.me.admin,
-    report, keepPost, updateProfile,
+    report, keepPost, updateProfile, markSeen,
     refresh, signIn, signUp, signInWithGoogle, resendConfirm, signOut, publish, deletePost, like, setPhoto, search, requestFriend, acceptFriend, removeFriend,
     newFriendCode, redeemFriendCode, addByUsername,
   };

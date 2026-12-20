@@ -330,11 +330,14 @@ alter table public.posts add column if not exists loc_verified boolean not null 
 -- même recompressée, redimensionnée ou un peu recadrée.
 alter table public.posts add column if not exists phash bigint;
 
+-- (les posts à plusieurs photos gardent les empreintes de toutes leurs photos dans phashes)
+alter table public.posts add column if not exists phashes bigint[];
+
 create or replace function public.photo_seen(h bigint)
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists (
-    select 1 from public.posts
-     where phash is not null and bit_count((phash # h)::bit(64)) <= 6
+    select 1 from public.posts p, unnest(coalesce(p.phashes, array[p.phash])) x
+     where x is not null and bit_count((x # h)::bit(64)) <= 6
   );
 $$;
 revoke execute on function public.photo_seen(bigint) from public, anon;
@@ -370,6 +373,8 @@ create policy "signaler le post d'un autre" on public.reports
 revoke all on public.reports from anon, authenticated;
 grant select, insert on public.reports to authenticated;
 
+alter table public.posts add column if not exists views integer not null default 0;
+
 -- à chaque nouveau post : personne ne peut se mettre « déjà vérifié » lui-même,
 -- et une photo déjà postée est refusée
 create or replace function public.check_new_post()
@@ -377,7 +382,9 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   new.flagged := false;
   new.review_ok := false;
-  if new.phash is not null and public.photo_seen(new.phash) then
+  new.views := 0; -- personne ne choisit son nombre de vues
+  if exists (select 1 from unnest(coalesce(new.phashes, array[new.phash])) x
+              where x is not null and public.photo_seen(x)) then
     raise exception 'PHOTO_DEJA_POSTEE';
   end if;
   return new;
@@ -432,3 +439,43 @@ begin
   begin alter publication supabase_realtime add table public.likes; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.friendships; exception when duplicate_object then null; end;
 end $$;
+
+-- ─── Plusieurs photos par post ────────────────────────────────────────
+-- photos : toutes les photos du post (1 à 3), dans l'ordre. photo_url reste la première.
+alter table public.posts add column if not exists photos text[];
+do $$
+begin
+  alter table public.posts add constraint posts_photos_max check (photos is null or cardinality(photos) between 1 and 3);
+exception when duplicate_object then null;
+end $$;
+
+-- ─── Vues des posts ───────────────────────────────────────────────────
+-- Une vue = un membre (autre que l'auteur) qui a eu le post à l'écran. Chacun compte une fois par post.
+-- Le total est gardé dans posts.views ; la liste n'est lisible par personne.
+alter table public.posts add column if not exists views integer not null default 0;
+
+create table if not exists public.post_views (
+  post_id uuid not null references public.posts on delete cascade,
+  user_id uuid not null references public.profiles on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+alter table public.post_views enable row level security; -- aucune policy : seulement via mark_seen
+revoke all on public.post_views from anon, authenticated;
+
+create or replace function public.mark_seen(ids uuid[])
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then return; end if;
+  with ins as (
+    insert into public.post_views (post_id, user_id)
+    select p.id, auth.uid() from public.posts p
+     where p.id = any(ids[1:50]) and p.user_id <> auth.uid()
+    on conflict do nothing
+    returning post_id
+  )
+  update public.posts set views = views + 1 where id in (select post_id from ins);
+end;
+$$;
+revoke execute on function public.mark_seen(uuid[]) from public, anon;
+grant execute on function public.mark_seen(uuid[]) to authenticated;
