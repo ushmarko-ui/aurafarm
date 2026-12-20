@@ -214,3 +214,43 @@ export function FeedSkeleton({ top = 0 }) {
     </View>
   );
 }
+
+// ─── Passage d'un onglet à l'autre ─────────────────────────────────────
+// Le nouvel écran arrive du côté de l'onglet choisi (à droite si on avance dans la barre,
+// à gauche si on recule), en fondu avec un léger zoom. La boutique arrive de la droite,
+// « Nouvel exploit » monte du bas. Avec « réduire les animations » : simple fondu rapide.
+const TAB_ORDER = ['feed', 'rank', 'friends', 'badges', 'lore', 'shop'];
+
+export function TabTransition({ tab, children }) {
+  const prev = useRef(tab);
+  let from = { x: 0, y: 0 };
+  if (tab !== prev.current) {
+    if (tab === 'post') from = { x: 0, y: 46 };
+    else if (prev.current === 'post') from = { x: 0, y: -18 };
+    else from = { x: TAB_ORDER.indexOf(tab) > TAB_ORDER.indexOf(prev.current) ? 34 : -34, y: 0 };
+  }
+  useEffect(() => { prev.current = tab; }, [tab]);
+  return <Enter key={tab} from={from}>{children}</Enter>;
+}
+
+function Enter({ from: fromProp, children }) {
+  const reduce = useReduceMotion();
+  const from = useRef(fromProp).current; // le point de départ est fixé à l'arrivée de l'écran
+  const still = !from.x && !from.y; // premier affichage : pas d'animation
+  const v = useRef(new Animated.Value(still ? 1 : 0)).current;
+  useEffect(() => {
+    if (still) return;
+    if (reduce) Animated.timing(v, { toValue: 1, duration: 140, useNativeDriver: true }).start();
+    else Animated.spring(v, { toValue: 1, damping: 22, stiffness: 240, mass: 0.9, useNativeDriver: true }).start();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const move = reduce ? [] : [
+    { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [from.x, 0] }) },
+    { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [from.y, 0] }) },
+    { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.975, 1] }) },
+  ];
+  return (
+    <Animated.View style={{ flex: 1, opacity: v.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 0.9, 1] }), transform: move }}>
+      {children}
+    </Animated.View>
+  );
+}

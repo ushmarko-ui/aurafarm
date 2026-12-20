@@ -14,7 +14,7 @@ import { FeedScreen, RankScreen, BadgesScreen, LoreScreen, PostScreen, ShopScree
 import { FriendsScreen, AuthScreen } from './src/social';
 import { LeftPanel, RightPanel } from './src/desktop';
 import { Onboarding, tutorialSeen } from './src/onboarding';
-import { FeedSkeleton } from './src/fx';
+import { FeedSkeleton, TabTransition } from './src/fx';
 
 const EQUIP_KEY = 'aurafarm.equipe';
 
@@ -75,6 +75,7 @@ function Main({ onLang }) {
           <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 28, paddingHorizontal: wide ? 24 : 0 }}>
             {wide && <View style={{ width: 250, flexShrink: 0 }}><LeftPanel top={top} tab={tab} setTab={setTab} /></View>}
             <View style={{ flex: 1, maxWidth: 520, minWidth: 0 }}>
+              <TabTransition tab={tab}>
               {tab === 'feed' && <FeedScreen top={top} hideBrand={wide} />}
               {tab === 'rank' && <RankScreen top={top} />}
               {tab === 'friends' && <FriendsScreen top={top} />}
@@ -85,6 +86,7 @@ function Main({ onLang }) {
                 <ShopScreen top={top} bottom={insets.bottom} themeId={themeId} decorId={decorId}
                   ownedThemes={ownedThemes} ownedDecors={ownedDecors} onEquip={onEquip} onBack={() => setTab(wide ? 'feed' : 'lore')} />
               )}
+              </TabTransition>
               {!fullScreen && !wide && <TabBar tab={tab} setTab={setTab} bottom={insets.bottom} />}
             </View>
             {wide && <View style={{ width: 300, flexShrink: 0 }}><RightPanel top={top} setTab={setTab} /></View>}
