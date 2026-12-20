@@ -19,3 +19,9 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# le manifeste (icône de l'écran d'accueil sur Android) doit être servi avec son vrai type
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"

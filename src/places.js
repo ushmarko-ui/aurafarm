@@ -1,6 +1,9 @@
 import { Platform } from 'react-native';
 import { getLang } from './i18n';
 
+// noms de lieux dans la langue de l'appli (serbe : en alphabet latin, sinon le nom local)
+const langParam = () => (getLang() === 'sr' ? 'sr-Latn,sr,en' : getLang());
+
 // Recherche de lieux avec OpenStreetMap (Nominatim) : gratuit, sans clé.
 // Règles du service : une recherche quand on valide (pas à chaque lettre), et un nom d'appli.
 // Le navigateur envoie lui-même l'adresse du site ; sur téléphone on donne un User-Agent.
@@ -16,7 +19,7 @@ function label(r) {
 }
 
 async function get(path) {
-  const res = await fetch(`${BASE}${path}&format=jsonv2&addressdetails=1&accept-language=${getLang()}`, { headers: HEADERS });
+  const res = await fetch(`${BASE}${path}&format=jsonv2&addressdetails=1&accept-language=${encodeURIComponent(langParam())}`, { headers: HEADERS });
   if (!res.ok) throw new Error('lieu');
   return res.json();
 }
