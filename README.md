@@ -47,6 +47,30 @@ Sans ça, elle affiche « Configuration manquante ».
 Au premier passage avec Google, le compte est créé tout seul : le pseudo vient du début de l'email,
 le prénom et la photo du compte Google.
 
+### Connexion par téléphone (SMS)
+
+Supabase n'envoie pas les SMS lui-même : il faut un compte chez un service d'envoi de SMS (payant, quelques
+centimes par SMS). Le plus simple : **Twilio** (ou Vonage, MessageBird).
+1. Crée un compte sur [twilio.com](https://www.twilio.com) et achète un numéro (ou crée un *Messaging Service*).
+2. Note l'*Account SID*, l'*Auth Token* et le numéro / *Message Service SID*.
+3. Dans Supabase : **Authentication > Sign In / Providers > Phone** : active-le, choisis **Twilio**, colle les trois valeurs, **Save**.
+
+Tant que ce n'est pas fait, le bouton « Recevoir le code par SMS » affiche « Ce mode de connexion n'est pas encore activé ».
+Les numéros français écrits `06 12 34 56 78` sont acceptés ; ailleurs, il faut l'indicatif (`+32…`).
+
+### Connexion avec Apple
+
+Obligatoire pour publier sur l'App Store dès qu'on propose Google. Demande un compte Apple Developer (99 €/an).
+1. Sur [developer.apple.com](https://developer.apple.com/account/resources) : crée un *Services ID* et une clé *Sign in with Apple*.
+2. Dans Supabase : **Authentication > Sign In / Providers > Apple** : active-le et colle l'identifiant, le *Team ID*, le *Key ID* et la clé.
+   Guide pas à pas : [supabase.com/docs/guides/auth/social-login/auth-apple](https://supabase.com/docs/guides/auth/social-login/auth-apple).
+
+### Connexion avec Discord (gratuit)
+
+1. Sur [discord.com/developers/applications](https://discord.com/developers/applications) : **New Application**, puis **OAuth2**.
+2. Dans *Redirects*, ajoute l'adresse de rappel donnée par Supabase (**Authentication > Sign In / Providers > Discord**).
+3. Copie le *Client ID* et le *Client Secret* dans Supabase, active Discord, **Save**.
+
 ### Règle des mots de passe (pour tout le monde)
 
 L'appli exige 12 caractères minimum, avec une minuscule, une majuscule, un chiffre et un symbole.
