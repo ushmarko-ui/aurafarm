@@ -6,6 +6,8 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { ThemeContext, themeById } from './src/theme';
 import { ThemeParticles } from './src/particles';
 import { useFonts, Unbounded_500Medium, Unbounded_700Bold, Unbounded_800ExtraBold } from '@expo-google-fonts/unbounded';
+import { Anton_400Regular } from '@expo-google-fonts/anton';
+import { LinearGradient } from 'expo-linear-gradient';
 import { StoreContext, useBackend, ME_ID, ONLINE, PENDING_BUY_KEY } from './src/store';
 import { setLang, t } from './src/i18n';
 import { TabBar } from './src/components';
@@ -97,9 +99,11 @@ function Main({ onLang }) {
   return (
     <StoreContext.Provider value={store}>
      <ThemeContext.Provider value={themeById(themeId)}>
-      <View style={{ flex: 1, backgroundColor: '#070B1F' }}>
+      <View style={{ flex: 1, backgroundColor: '#030305' }}>
         <StatusBar style="light" />
         <AuraBackdrop scene={decorId} />
+        {/* le décor reste, mais plongé dans le noir : les exploits ressortent par-dessus */}
+        <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.62)', 'rgba(0,0,0,0.28)', 'rgba(0,0,0,0.5)', 'rgba(0,0,0,0.86)']} locations={[0, 0.3, 0.65, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         <ThemeParticles />
         {showTuto && <Onboarding top={top} bottom={insets.bottom} onDone={() => setShowTuto(false)} />}
         {!showTuto && (store.status === 'loading' || showTuto === null) && (
@@ -153,12 +157,12 @@ function MissingConfig() {
 }
 
 export default function App() {
-  const [fontsLoaded] = useFonts({ Unbounded_500Medium, Unbounded_700Bold, Unbounded_800ExtraBold });
+  const [fontsLoaded] = useFonts({ Unbounded_500Medium, Unbounded_700Bold, Unbounded_800ExtraBold, Anton_400Regular });
   // changer de langue redessine tous les écrans (les textes sont traduits au rendu)
   const [, setLangTick] = useState(0);
   const onLang = (id) => { setLang(id); setLangTick((n) => n + 1); };
   // le ciel de nuit en attendant la police, pour ne pas voir le texte changer de forme
-  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: '#070B1F' }} />;
+  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: '#030305' }} />;
   return (
     <SafeAreaProvider>
       {ONLINE ? <Main onLang={onLang} /> : <MissingConfig />}

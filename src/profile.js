@@ -360,7 +360,7 @@ export function PostViewer({ postId, onClose }) {
             </Pressable>
             <Text style={{ color: C.aura, fontWeight: '800', marginLeft: 8 }}>+{computeAura(post).total} ✦</Text>
           </View>
-          <Text style={{ color: '#fff', fontSize: 19, fontFamily: FONT.display, marginTop: 12 }}>{post.title || t(cat.label)}</Text>
+          <Text style={{ color: '#fff', fontSize: 26, lineHeight: 30, fontFamily: FONT.display, letterSpacing: 0.7, textTransform: 'uppercase', marginTop: 12 }}>{post.title || t(cat.label)}</Text>
           {!!post.caption && <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 15, lineHeight: 21, marginTop: 6 }}>{post.caption}</Text>}
           {!!post.place && (
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
@@ -478,7 +478,7 @@ const useThemed = themedStyles(({ C }) => StyleSheet.create({
   card: { width: '100%', maxWidth: 440, maxHeight: '88%', padding: 22, overflow: 'hidden' },
   banner: { position: 'absolute', top: 0, left: 0, right: 0 },
   close: { position: 'absolute', top: 14, right: 14, zIndex: 2 },
-  name: { color: C.text, fontSize: 20, fontFamily: FONT.display },
+  name: { color: C.text, fontSize: 28, lineHeight: 34, fontFamily: FONT.display, letterSpacing: 0.6, textTransform: 'uppercase' },
   sub: { color: C.sub, fontSize: 13 },
   pill: { marginTop: 10, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
   bio: { color: C.text, opacity: 0.85, textAlign: 'center', lineHeight: 20, marginTop: 12 },

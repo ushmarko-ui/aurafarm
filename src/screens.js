@@ -490,7 +490,7 @@ function EditProfile({ onClose, onPickPhoto, onRemovePhoto, uploading }) {
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Fermer')} />
         <Glass radius={28} style={st.modalCard}>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={{ color: C.text, fontSize: 20, fontFamily: FONT.display }}>{t('Modifier le profil')}</Text>
+            <Text style={{ color: C.text, fontSize: 26, fontFamily: FONT.display, letterSpacing: 0.7, textTransform: 'uppercase' }}>{t('Modifier le profil')}</Text>
 
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 18 }}>
               <View>
@@ -1234,7 +1234,7 @@ const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
   podName: { color: C.text, fontWeight: '700', marginTop: 10 },
   podAura: { color: C.sub, fontWeight: '600', fontSize: 12, marginBottom: 8 },
   podBlock: { width: '100%', alignItems: 'center', paddingTop: 10 },
-  podRank: { color: C.sub, fontSize: 24, fontFamily: FONT.display },
+  podRank: { color: C.sub, fontSize: 30, fontFamily: FONT.display },
   rankRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, marginBottom: 8 },
   rankNum: { color: C.sub, fontWeight: '700', width: 28, fontSize: 15 },
   rowName: { color: C.text, fontWeight: '700', fontSize: 15 },
@@ -1250,7 +1250,7 @@ const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
   photoMenuText: { color: C.text, fontWeight: '600', marginLeft: 10 },
   shopBtnWrap: { position: 'absolute', right: PAD, zIndex: 2 },
   shopBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 9 },
-  loreName: { color: C.text, fontSize: 24, fontFamily: FONT.display, marginTop: 40 },
+  loreName: { color: C.text, fontSize: 34, lineHeight: 40, fontFamily: FONT.display, letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 40 },
   thumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
   thumb: { width: 72, height: 72, borderRadius: 16, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' },
   thumbX: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
@@ -1270,7 +1270,7 @@ const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
   barBg: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 3, backgroundColor: C.aura },
   stats: { flexDirection: 'row', paddingVertical: 18, marginTop: 24 },
-  section: { color: C.text, fontFamily: FONT.display, fontSize: 17, marginTop: 30, marginBottom: 14 },
+  section: { color: C.text, fontFamily: FONT.display, fontSize: 22, letterSpacing: 0.8, textTransform: 'uppercase', marginTop: 32, marginBottom: 14 },
   month: { color: C.sub, fontWeight: '700', fontSize: 13, marginBottom: 10, marginTop: 4 },
   tlDate: { width: 44, alignItems: 'center', paddingTop: 12 },
   tlDay: { color: C.text, fontWeight: '800', fontSize: 18, lineHeight: 20 },

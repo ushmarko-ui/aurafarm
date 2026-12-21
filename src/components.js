@@ -32,13 +32,21 @@ export function Glass({ style, radius = 22, tint, solid, blur = true, interactiv
       </GlassView>
     );
   }
-  // `solid` : couleur de repli opaque, pour que les boutons teintés restent lisibles sans vrai verre
-  // chaque thème payant teinte le verre de sa couleur
-  const fill = solid || tint || (glass ? auraAlpha(CAN_BLUR ? glass : glass + 0.25) : CAN_BLUR ? 'rgba(255,255,255,0.08)' : 'rgba(44,52,88,0.62)');
+  // Verre fumé : presque noir, un liseré de lumière en haut à la couleur de l'aura, coins plus tranchants.
+  // `solid` : couleur opaque (boutons) ; `tint` : voile coloré (éléments choisis).
+  const r = radius >= 999 ? radius : Math.round(radius * 0.72);
+  const fill = solid || tint || (CAN_BLUR ? 'rgba(9,9,13,0.64)' : 'rgba(12,12,17,0.94)');
   return (
-    <View style={[{ borderRadius: radius, overflow: 'hidden', backgroundColor: fill, borderWidth: 1, borderColor: glass ? auraAlpha(0.32) : 'rgba(255,255,255,0.2)', borderBottomColor: 'rgba(255,255,255,0.08)' }, style]} {...rest}>
-      {CAN_BLUR && blur && !solid && <BlurView intensity={55} tint="default" style={StyleSheet.absoluteFill} />}
-      <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.03)', 'rgba(255,255,255,0)']} locations={[0, 0.35, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.3, y: 1 }} style={StyleSheet.absoluteFill} />
+    <View style={[{ borderRadius: r, overflow: 'hidden', backgroundColor: fill, borderWidth: 1, borderColor: solid ? 'rgba(255,255,255,0.22)' : glass ? auraAlpha(0.22) : 'rgba(255,255,255,0.08)' }, style]} {...rest}>
+      {CAN_BLUR && blur && !solid && <BlurView intensity={38} tint="dark" style={StyleSheet.absoluteFill} />}
+      {solid ? (
+        <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.32)', 'rgba(255,255,255,0)', 'rgba(0,0,0,0.12)']} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      ) : (
+        <>
+          <LinearGradient pointerEvents="none" colors={[auraAlpha(glass ? 0.14 : 0.07), 'rgba(0,0,0,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.7, y: 0.8 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', auraAlpha(0.6), 'rgba(0,0,0,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ position: 'absolute', top: 0, left: '8%', right: '8%', height: 1 }} />
+        </>
+      )}
       {children}
     </View>
   );
@@ -408,11 +416,11 @@ export function GlassButton({ label, onPress, disabled, ghost = false, loading =
   const press = usePressScale();
   return (
     <Pressable onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} disabled={disabled || !onPress} style={[{ opacity: disabled ? 0.4 : 1 }, style]} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}>
-     <Animated.View style={press.style}>
-      <Glass radius={22} blur={false} interactive={!disabled} tint={ghost ? undefined : C.aura} solid={ghost ? undefined : C.aura} style={{ paddingVertical: 17, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row' }}>
+     <Animated.View style={[press.style, !ghost && !disabled && { shadowColor: C.aura, shadowOpacity: 0.55, shadowRadius: 22, shadowOffset: { width: 0, height: 6 }, borderRadius: 16 }]}>
+      <Glass radius={22} blur={false} interactive={!disabled} tint={ghost ? undefined : C.aura} solid={ghost ? undefined : C.aura} style={{ paddingVertical: 16, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row' }}>
         {!ghost && !disabled && price > 0 && <Shimmer />}
         {loading && <ActivityIndicator color={ghost ? C.text : C.bg} style={{ marginRight: 10 }} />}
-        <Text style={{ color: ghost ? C.text : C.bg, fontFamily: FONT.display, fontSize: 15 }}>{label}</Text>
+        <Text style={{ color: ghost ? C.text : C.bg, fontFamily: FONT.display, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase' }}>{label}</Text>
       </Glass>
      </Animated.View>
     </Pressable>
@@ -422,30 +430,32 @@ export function GlassButton({ label, onPress, disabled, ghost = false, loading =
 export function AuraChip({ value, big = false }) {
   const { C, auraAlpha, st: s } = useThemed();
   return (
-    <Glass radius={999} blur={false} tint={auraAlpha(0.14)} style={[s.chip, big && { paddingHorizontal: 14, paddingVertical: 8 }]}>
+    <View style={[s.chip, { borderColor: auraAlpha(0.55), backgroundColor: 'rgba(0,0,0,0.55)' }, big && { paddingHorizontal: 14, paddingVertical: 7 }]}>
       <Icon name="star-four-points" size={big ? 15 : 12} color={C.aura} />
-      <Text style={[s.chipText, big && { fontSize: 16 }]}>{value}</Text>
-    </Glass>
+      <Text style={[s.chipText, big && { fontSize: 20 }]}>{value}</Text>
+    </View>
   );
 }
 
 export function ScreenTitle({ children, size = 30 }) {
   const { C } = useThemed();
-  return <Text style={{ color: C.text, fontSize: size * 0.86, fontFamily: FONT.display, letterSpacing: -0.4 }}>{children}</Text>;
+  // titre d'affiche : condensé, en capitales, avec une lueur à la couleur de l'aura
+  const { auraAlpha } = useThemed();
+  return <Text style={{ color: C.text, fontSize: size * 1.22, lineHeight: size * 1.4, fontFamily: FONT.display, letterSpacing: 0.6, textTransform: 'uppercase', textShadowColor: auraAlpha(0.45), textShadowRadius: 20, textShadowOffset: { width: 0, height: 0 } }}>{children}</Text>;
 }
 
 function CatTag({ cat }) {
   const { C } = useThemed();
   return (
-    <View style={{ position: 'absolute', top: 12, left: 12, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.38)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' }}>
+    <View style={{ position: 'absolute', top: 12, left: 12, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.62)', borderLeftWidth: 2, borderLeftColor: cat.base > 0 ? C.aura : C.dim }}>
       <Icon name={cat.icon} size={14} color={cat.base > 0 ? C.aura : C.dim} />
-      <Text style={{ color: C.text, fontSize: 12, fontWeight: '600' }}>{t(cat.label)}</Text>
+      <Text style={{ color: C.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' }}>{t(cat.label)}</Text>
       <Text style={{ color: cat.base > 0 ? C.aura : C.dim, fontSize: 12, fontWeight: '700' }}>{t('{n} pts', { n: cat.base })}</Text>
     </View>
   );
 }
 
-function PostArt({ post }) {
+function PostArt({ post, score }) {
   const { C, st: s } = useThemed();
   const cat = catById(post.cat);
   if (post.photo) {
@@ -453,9 +463,9 @@ function PostArt({ post }) {
       <View style={s.art}>
         <PhotoCarousel photos={post.photos?.length ? post.photos : [post.photo]} />
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <LinearGradient colors={['transparent', 'transparent', 'rgba(0,0,0,0.8)']} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.94)']} locations={[0, 0.28, 0.55, 1]} style={StyleSheet.absoluteFill} />
           <CatTag cat={cat} />
-          <ArtLabel cat={cat} title={post.title} place={post.place} verified={post.verified} />
+          <ArtLabel cat={cat} title={post.title} place={post.place} verified={post.verified} score={score} />
         </View>
       </View>
     );
@@ -469,7 +479,7 @@ function PostArt({ post }) {
         </Halo>
       </View>
       <CatTag cat={cat} />
-      <ArtLabel cat={cat} title={post.title} place={post.place} verified={post.verified} />
+      <ArtLabel cat={cat} title={post.title} place={post.place} verified={post.verified} score={score} />
     </View>
   );
 }
@@ -499,20 +509,31 @@ function PhotoCarousel({ photos }) {
 const carousel = StyleSheet.create({
   count: { position: 'absolute', top: 12, right: 12, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   countText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  dots: { position: 'absolute', bottom: 74, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  dots: { position: 'absolute', top: 18, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.45)' },
   dotOn: { backgroundColor: '#fff', width: 16 },
 });
 
-function ArtLabel({ cat, title, place, verified }) {
-  const { C } = useThemed();
+// en bas de la photo : le titre de l'exploit en gros, le lieu, et l'aura gagnée qui brille
+function ArtLabel({ cat, title, place, verified, score }) {
+  const { C, glow } = useThemed();
   return (
-    <View style={{ position: 'absolute', left: 16, bottom: 14, right: 16 }}>
-      <Text style={{ color: C.text, fontSize: 18, fontFamily: FONT.display, lineHeight: 24 }}>{title || t(cat.label)}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
-        <Icon name={verified ? 'map-marker-check' : 'map-marker-outline'} size={14} color={C.sub} />
-        <Text style={{ color: C.sub, marginLeft: 4, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>{verified ? t('{place}, position vérifiée', { place }) : place}</Text>
+    <View style={{ position: 'absolute', left: 16, bottom: 14, right: 16, flexDirection: 'row', alignItems: 'flex-end' }}>
+      <View style={{ flex: 1, paddingRight: 10 }}>
+        <Text style={{ color: '#fff', fontSize: 27, lineHeight: 31, fontFamily: FONT.display, letterSpacing: 0.4, textTransform: 'uppercase', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 12, textShadowOffset: { width: 0, height: 2 } }} numberOfLines={3}>{title || t(cat.label)}</Text>
+        {!!place && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 5 }}>
+            <Icon name={verified ? 'map-marker-check' : 'map-marker-outline'} size={14} color={verified ? C.aura : C.sub} />
+            <Text style={{ color: C.sub, marginLeft: 4, fontWeight: '700', fontSize: 12, letterSpacing: 0.3, flexShrink: 1 }} numberOfLines={1}>{verified ? t('{place}, position vérifiée', { place }) : place}</Text>
+          </View>
+        )}
       </View>
+      {score != null && (
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={[{ color: C.auraHot, fontSize: 40, lineHeight: 44, fontFamily: FONT.display }, glow(18)]}>+{score}</Text>
+          <Text style={{ color: C.aura, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginTop: -2 }}>✦ AURA</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -529,7 +550,7 @@ function ReportMenu({ onPick, onClose }) {
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 22 }} accessibilityLabel={t('Fermer')}>
         <Pressable onPress={() => {}} style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }}>
           <Glass radius={26} style={{ padding: 18 }}>
-            <Text style={{ color: C.text, fontSize: 18, fontFamily: FONT.display, marginBottom: 4 }}>{t('Signaler ce post')}</Text>
+            <Text style={{ color: C.text, fontSize: 22, fontFamily: FONT.display, letterSpacing: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>{t('Signaler ce post')}</Text>
             <Text style={[s.meta, { marginBottom: 10 }]}>{t('Après 3 signalements, le post est masqué jusqu’à ce qu’un admin le vérifie.')}</Text>
             {options.map(([id, icon, label, hint]) => (
               <Pressable key={id} onPress={() => onPick(id)} accessibilityRole="button"
@@ -628,7 +649,7 @@ function PostCardInner({ post, onLike, onDelete, onReport, onKeep, featured = fa
   };
 
   return (
-    <Glass radius={28} style={[s.card, featured && { borderColor: 'rgba(255,214,107,0.55)' }]}>
+    <Glass radius={28} style={[s.card, featured && { borderColor: 'rgba(255,214,107,0.7)', shadowColor: ULTIMATE_GOLD, shadowOpacity: 0.35, shadowRadius: 20 }]}>
       {featured && (
         <View style={s.featured}>
           <Icon name="crown" size={13} color={ULTIMATE_GOLD} />
@@ -646,9 +667,6 @@ function PostCardInner({ post, onLike, onDelete, onReport, onKeep, featured = fa
         </Pressable>
         {zoomPhoto && <PhotoZoom uri={author.photo} onClose={() => setZoomPhoto(false)} />}
         {viewing && <PostViewer postId={post.id} onClose={() => setViewing(false)} />}
-        <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityLabel={t('Aura gagnée : {n}. Voir le calcul', { n: a.total })}>
-          <AuraChip value={`+${a.total}`} />
-        </Pressable>
         {!!onDelete && (
           confirmDel
             ? <HoldToConfirm label={t('Maintiens pour supprimer')} doneLabel={t('Suppression…')} onConfirm={del} style={{ marginLeft: 8 }} />
@@ -684,8 +702,8 @@ function PostCardInner({ post, onLike, onDelete, onReport, onKeep, featured = fa
         </View>
       )}
 
-      <Pressable onPress={onArtPress} style={{ paddingHorizontal: 8 }} accessibilityHint={t('Touche deux fois pour liker')}>
-        <PostArt post={post} />
+      <Pressable onPress={onArtPress} accessibilityHint={t('Touche deux fois pour liker')} accessibilityLabel={t('Aura gagnée : {n}. Voir le calcul', { n: a.total })}>
+        <PostArt post={post} score={a.total} />
         <LikeBurst v={burst} />
       </Pressable>
 
@@ -710,8 +728,9 @@ function PostCardInner({ post, onLike, onDelete, onReport, onKeep, featured = fa
             <Text style={s.likeCount}>{num(post.comments || 0)}</Text>
           </Pressable>
           <View style={{ flex: 1 }} />
-          <Pressable onPress={() => setOpen(!open)} hitSlop={8}>
-            <Text style={{ color: C.sub, fontWeight: '600' }}>{open ? t('Masquer le calcul') : t('Voir le calcul')}</Text>
+          <Pressable onPress={() => setOpen(!open)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center' }} accessibilityRole="button">
+            <Text style={{ color: C.sub, fontWeight: '800', fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase' }}>{open ? t('Masquer le calcul') : t('Voir le calcul')}</Text>
+            <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={C.sub} style={{ marginLeft: 2 }} />
           </Pressable>
         </View>
 
@@ -783,32 +802,34 @@ export function CountDot({ n, style }) {
   );
 }
 
-// barre d'onglets façon iOS 26 : une capsule de verre, et le bouton + en bulle séparée
+// barre d'onglets : une capsule noire ; l'onglet actif s'allume (icône + trait de lumière),
+// et le bouton + est un bloc de lumière à la couleur de l'aura
 export function TabBar({ tab, setTab, bottom }) {
-  const { C, auraAlpha, price, st: s } = useThemed();
+  const { C, price, st: s, glow } = useThemed();
   const { incoming } = useStore();
   const plusPress = usePressScale(0.9);
   return (
     <View style={[s.tabWrap, { bottom: Math.max(bottom, 14) }]}>
-      <Glass radius={34} interactive style={s.tabBar}>
+      <Glass radius={30} interactive style={s.tabBar}>
         {TABS.map((tb) => {
           const active = tab === tb.id;
           return (
-            <Pressable key={tb.id} onPress={() => setTab(tb.id)} style={[s.tabItem, active && s.tabItemOn, active && price > 0 && { backgroundColor: auraAlpha(0.18) }]} accessibilityRole="tab" accessibilityState={{ selected: active }}>
+            <Pressable key={tb.id} onPress={() => setTab(tb.id)} style={s.tabItem} accessibilityRole="tab" accessibilityState={{ selected: active }}>
               <View>
-                <Icon name={active ? tb.iconOn : tb.icon} size={23} color={active ? C.aura : C.text} />
+                <Icon name={active ? tb.iconOn : tb.icon} size={23} color={active ? C.auraHot : C.dim} style={active ? glow(12) : null} />
                 {tb.id === 'friends' && <CountDot n={incoming.length} style={{ top: -4, right: -10 }} />}
               </View>
-              <Text numberOfLines={1} style={{ color: active ? C.aura : C.text, fontSize: 10, fontWeight: '600', marginTop: 2 }}>{t(tb.label)}</Text>
+              <Text numberOfLines={1} style={{ color: active ? C.aura : C.dim, fontSize: 11, fontFamily: FONT.display, letterSpacing: 0.2, textTransform: 'uppercase', marginTop: 3 }}>{t(tb.label)}</Text>
+              <View style={[s.tabLight, active && { backgroundColor: C.aura, shadowColor: C.aura, shadowOpacity: 1, shadowRadius: 8 }]} />
             </Pressable>
           );
         })}
       </Glass>
       <Pressable onPress={() => setTab('post')} onPressIn={plusPress.onPressIn} onPressOut={plusPress.onPressOut} accessibilityRole="button" accessibilityLabel={t('Nouvel exploit')}>
-       <Animated.View style={plusPress.style}>
-        <Glass radius={34} interactive tint={C.aura} solid={C.aura} style={s.plus}>
+       <Animated.View style={[plusPress.style, { shadowColor: C.aura, shadowOpacity: 0.7, shadowRadius: 20, borderRadius: 20 }]}>
+        <Glass radius={26} interactive tint={C.aura} solid={C.aura} style={s.plus}>
           {price > 0 && <Shimmer />}
-          <Icon name="plus" size={30} color={C.bg} />
+          <Icon name="plus" size={32} color={C.bg} />
         </Glass>
        </Animated.View>
       </Pressable>
@@ -817,25 +838,25 @@ export function TabBar({ tab, setTab, bottom }) {
 }
 
 const makeStyles = ({ C, auraAlpha, glow }) => StyleSheet.create({
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6 },
-  chipText: { color: C.aura, fontFamily: FONT.display, fontSize: 12 },
-  card: { marginBottom: 18 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
+  chipText: { color: C.auraHot, fontFamily: FONT.display, fontSize: 15, letterSpacing: 0.4, ...glow(10) },
+  card: { marginBottom: 22 },
   featured: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginLeft: 14, marginTop: 12, marginBottom: -4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(255,214,107,0.12)', borderWidth: 1, borderColor: 'rgba(255,214,107,0.4)' },
   cardHead: { flexDirection: 'row', alignItems: 'center', padding: 12 },
   flagBar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginBottom: 10, padding: 10, borderRadius: 14, backgroundColor: 'rgba(255,178,36,0.1)', borderWidth: 1, borderColor: 'rgba(255,178,36,0.35)' },
-  name: { color: C.text, fontWeight: '700', fontSize: 15 },
+  name: { color: C.text, fontWeight: '800', fontSize: 15 },
   handle: { color: C.sub, fontWeight: '500', fontSize: 13 },
   meta: { color: C.sub, fontSize: 12, fontWeight: '500' },
-  art: { height: 250, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 22, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  art: { height: 400, overflow: 'hidden', backgroundColor: '#07070A' },
   caption: { color: C.text, fontSize: 15, lineHeight: 21 },
   actions: { flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 16 },
   likeBtn: { flexDirection: 'row', alignItems: 'center' },
   likeCount: { color: C.text, fontWeight: '700', marginLeft: 6 },
   floatText: { position: 'absolute', left: 0, top: -6, color: C.aura, fontWeight: '800', fontSize: 14, ...glow(10) },
-  breakdown: { marginTop: 12, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  breakdown: { marginTop: 12, backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 10, padding: 12, borderLeftWidth: 2, borderLeftColor: C.aura },
   tabWrap: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  tabBar: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', padding: 5 },
-  tabItem: { flex: 1, alignItems: 'center', paddingVertical: 7, paddingHorizontal: 2, borderRadius: 28 },
-  tabItemOn: { backgroundColor: 'rgba(255,255,255,0.1)' },
-  plus: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  tabBar: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 4, paddingTop: 9, paddingBottom: 5 },
+  tabItem: { flex: 1, alignItems: 'center', paddingHorizontal: 2 },
+  tabLight: { width: 16, height: 3, borderRadius: 2, marginTop: 5, backgroundColor: 'transparent' },
+  plus: { width: 62, height: 62, alignItems: 'center', justifyContent: 'center' },
 });

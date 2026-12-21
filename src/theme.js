@@ -3,12 +3,12 @@ import { createContext, useContext } from 'react';
 // Les neutres ne changent jamais. Seule la lumière de l'aura change selon le thème.
 export const BASE = {
   bg: '#000000',
-  surface: '#111112',
-  raised: '#1A1A1C',
-  line: '#262629',
-  text: '#EEECE7',
-  sub: '#C6C3D6',
-  dim: '#8D89A3',
+  surface: '#0C0C10',
+  raised: '#15151B',
+  line: '#24242C',
+  text: '#F4F2EC',
+  sub: '#B9B6C6',
+  dim: '#7C7990',
   danger: '#E5484D', // uniquement pour les erreurs
 };
 
@@ -71,11 +71,12 @@ export const PACK = { id: 'legende', name: 'Pack Légende', desc: 'Toutes les au
 // le statut le plus haut : badge couronne sur ta photo, en tête des suggestions, à la une dans « Pour toi »
 export const ULTIMATE = { id: 'ultime', name: 'Aura Farmer Ultime', desc: 'Une couronne sur ta photo, la première place dans les suggestions d’amis et tes exploits à la une dans « Pour toi ».', price: 14.99 };
 
-// ─── Typo : Unbounded pour la marque, les titres et les chiffres d'aura ─
-// (police système pour le texte courant). Avec une police perso, pas de fontWeight :
-// le poids est dans le nom de la police.
+// ─── Typo ──────────────────────────────────────────────────────────────
+// Anton (condensée, massive, façon affiche de combat) pour les titres, les scores et les boutons.
+// Unbounded reste pour le logo « aurafarm » (heavy). Police système pour le texte courant.
+// Avec une police perso, pas de fontWeight : le poids est dans le nom de la police.
 export const FONT = {
-  display: 'Unbounded_700Bold',
+  display: 'Anton_400Regular',
   heavy: 'Unbounded_800ExtraBold',
   medium: 'Unbounded_500Medium',
 };

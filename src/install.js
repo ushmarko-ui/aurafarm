@@ -121,7 +121,7 @@ export function InstallGuide() {
 
 function makeStyles({ C }) {
   return StyleSheet.create({
-    section: { color: C.text, fontFamily: FONT.display, fontSize: 17, marginTop: 30, marginBottom: 14 },
+    section: { color: C.text, fontFamily: FONT.display, fontSize: 22, letterSpacing: 0.8, textTransform: 'uppercase', marginTop: 32, marginBottom: 14 },
     card: { padding: 14 },
     head: { flexDirection: 'row', alignItems: 'center' },
     badge: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

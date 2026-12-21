@@ -153,7 +153,7 @@ export function MorphButton({ label, sendingLabel, doneLabel, state, onPress, di
         )}
         <Animated.View style={{ opacity: textOpacity, flexDirection: 'row', alignItems: 'center' }}>
           {isDone && <Icon name="check" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />}
-          <Text style={{ color: isDone ? '#FFFFFF' : C.bg, fontFamily: FONT.display, fontSize: 15 }}>{isDone ? doneLabel : label}</Text>
+          <Text style={{ color: isDone ? '#FFFFFF' : C.bg, fontFamily: FONT.display, fontSize: 16, letterSpacing: 0.7, textTransform: 'uppercase' }}>{isDone ? doneLabel : label}</Text>
         </Animated.View>
       </Animated.View>
     </Pressable>

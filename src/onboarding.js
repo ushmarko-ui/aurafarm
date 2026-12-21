@@ -138,7 +138,7 @@ export function Onboarding({ top, bottom, onDone }) {
 
 const makeStyles = ({ C }) => StyleSheet.create({
   iconDisc: { width: 84, height: 84, borderRadius: 42, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(7,11,31,0.55)' },
-  title: { color: C.text, fontFamily: FONT.display, fontSize: 22, textAlign: 'center', marginTop: 6 },
+  title: { color: C.text, fontFamily: FONT.display, fontSize: 30, lineHeight: 36, letterSpacing: 0.7, textTransform: 'uppercase', textAlign: 'center', marginTop: 6 },
   text: { color: C.sub, fontSize: 15, lineHeight: 22 },
   pill: { paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 24 },

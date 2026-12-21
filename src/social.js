@@ -258,7 +258,7 @@ function BigAction({ icon, label, hint, onPress }) {
     <Pressable onPress={onPress} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={label}>
       <Glass radius={24} interactive tint={auraAlpha(0.1)} style={st.bigAction}>
         <View style={st.bigIcon}><Icon name={icon} size={26} color={C.bg} /></View>
-        <Text style={{ color: C.text, fontFamily: FONT.display, fontSize: 13, marginTop: 10 }}>{label}</Text>
+        <Text style={{ color: C.text, fontFamily: FONT.display, fontSize: 16, letterSpacing: 0.7, textTransform: 'uppercase', marginTop: 10 }}>{label}</Text>
         <Text style={[st.rowSub, { marginTop: 2 }]}>{hint}</Text>
       </Glass>
     </Pressable>
@@ -377,7 +377,7 @@ function MyQRModal({ onClose }) {
         <Pressable onPress={() => {}} style={{ width: '100%', maxWidth: 360 }}>
           <Glass radius={32} tint="rgba(20,22,40,0.8)" style={{ padding: 22, alignItems: 'center' }}>
             <Avatar me size={56} halo={false} />
-            <Text style={{ color: C.text, fontFamily: FONT.display, fontSize: 18, marginTop: 10 }}>{me.name}</Text>
+            <Text style={{ color: C.text, fontFamily: FONT.display, fontSize: 24, letterSpacing: 0.7, textTransform: 'uppercase', marginTop: 10 }}>{me.name}</Text>
             <Text style={st.rowSub}>{me.handle}</Text>
             <View style={st.qrFrame}>
               {code ? <QR value={QR_PREFIX + code} size={230} /> : err ? <Text style={{ color: C.danger, textAlign: 'center' }}>{err}</Text> : <ActivityIndicator color={C.aura} />}
@@ -510,7 +510,7 @@ export function AuthScreen({ top }) {
         {sent ? (
           <Glass radius={30} style={{ padding: 22, marginTop: 34, alignItems: 'center' }}>
             <Icon name="email-check-outline" size={40} color={C.aura} />
-            <Text style={{ color: C.text, fontFamily: FONT.display, fontSize: 17, marginTop: 12, textAlign: 'center' }}>{t('Vérifie tes emails')}</Text>
+            <Text style={{ color: C.text, fontFamily: FONT.display, fontSize: 24, letterSpacing: 0.7, textTransform: 'uppercase', marginTop: 12, textAlign: 'center' }}>{t('Vérifie tes emails')}</Text>
             <Text style={[st.sub, { textAlign: 'center' }]}>{t('On a envoyé un lien à {email}. Ouvre-le pour activer ton compte, puis reviens te connecter.', { email: email.trim() })}</Text>
             {!!info && <Text style={{ color: C.aura, marginTop: 10, fontWeight: '600' }}>{info}</Text>}
             {!!err && <Text style={{ color: C.danger, marginTop: 10, fontWeight: '600', textAlign: 'center' }}>{err}</Text>}
@@ -591,7 +591,7 @@ function Field({ label, hint, ...input }) {
 
 const makeStyles = ({ C }) => StyleSheet.create({
   sub: { color: C.sub, fontWeight: '500', marginTop: 4, lineHeight: 20 },
-  section: { color: C.text, fontFamily: FONT.display, fontSize: 16, marginBottom: 12 },
+  section: { color: C.text, fontFamily: FONT.display, fontSize: 21, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 12 },
   rowName: { color: C.text, fontWeight: '700', fontSize: 15, flexShrink: 1 },
   rowSub: { color: C.sub, fontWeight: '500', fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, marginBottom: 8 },

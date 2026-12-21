@@ -15,7 +15,7 @@ const NAV = [...TABS, { id: 'shop', icon: 'storefront-outline', iconOn: 'storefr
 
 function PanelTitle({ children }) {
   const { C } = useTheme();
-  return <Text style={{ color: C.text, fontFamily: FONT.display, fontSize: 14, marginBottom: 12 }}>{children}</Text>;
+  return <Text style={{ color: C.text, fontFamily: FONT.display, fontSize: 17, letterSpacing: 0.7, textTransform: 'uppercase', marginBottom: 12 }}>{children}</Text>;
 }
 
 export function LeftPanel({ top, tab, setTab }) {
