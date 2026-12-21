@@ -8,6 +8,7 @@ import { themedStyles, THEMES, ThemeContext, themeById, formatPrice, DECORS, dec
 import { AuraBackdrop } from './scenes';
 import { CATEGORIES, catById, computeAura, titleFor, nextTitle, TITLES, exploitIntensity, guessCategory, formatMonth, auraIntensity } from './data';
 import { useStore, ME_ID } from './store';
+import { InstallGuide } from './install';
 import { t, num, dayParts, LANGS, getLang } from './i18n';
 import { SouvenirMap } from './souvenirs';
 import { searchPlaces, placeName } from './places';
@@ -400,6 +401,8 @@ export function LoreScreen({ top, onOpenShop, onLang, onTutorial }) {
             );
           })}
         </View>
+
+        <InstallGuide />
 
         <Text style={st.section}>{t('Langue')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
